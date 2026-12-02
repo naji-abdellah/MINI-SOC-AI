@@ -54,5 +54,13 @@
     "description": "Adversaries may attempt to dump credentials from operating system files (e.g. /etc/shadow, SAM and SYSTEM registry hives) to obtain password hashes for offline cracking.",
     "detection": "Alert on web requests or file access attempts targeting /etc/shadow, SAM hives, or LSASS memory access.",
     "mitigation": "Restrict file permissions strictly to root/SYSTEM, enable host-based endpoint detection (EDR), and ensure credential files cannot be read by web processes."
+  },
+  {
+    "id": "T1071",
+    "name": "Application Layer Protocol",
+    "tactic": "Command and Control",
+    "description": "Adversaries may communicate using application layer protocols (HTTP/HTTPS, SSH) with known Command and Control (C2) infrastructure or anonymization relays.",
+    "detection": "Correlate network and web logs against threat intelligence IP/domain feeds (ti:match) to flag traffic involving known C2 nodes, botnets, or exit relays.",
+    "mitigation": "Block known malicious indicator IPs at perimeter firewalls/proxies and inspect affected hosts for C2 persistence."
   }
 ]

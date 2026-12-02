@@ -21,12 +21,12 @@ Many AI-assisted SOC tools depend on cloud platforms and pass raw log data direc
 
 | Component | Measured Result | Reproducible Command | Notes |
 | :--- | :--- | :--- | :--- |
-| **Sigma Rules (10 YAML rules)** | **P = 0.999 ± 0.003**, R = 0.818 ± 0.055, **F1 = 0.899 ± 0.033**, FPR = 0.000 | `python -m ml.evaluate --seeds 20` | Live detection engine (`run_all_rules`) |
+| **Sigma Rules (11 YAML rules)** | **P = 0.999 ± 0.003**, R = 0.818 ± 0.055, **F1 = 0.899 ± 0.033**, FPR = 0.000 | `python -m ml.evaluate --seeds 20` | Live detection engine (`run_all_rules`) |
 | **XGBoost (Temporal 70/30)** | P = 0.913 ± 0.054, **R = 0.975 ± 0.023**, **F1 = 0.942 ± 0.032**, FPR = 0.008 | `python -m ml.evaluate --seeds 20` | **Offline benchmark** on synthetic data |
 | **Isolation Forest** | P = 0.560 ± 0.072, R = 0.533 ± 0.067, F1 = 0.544 ± 0.061, FPR = 0.037 | `python -m ml.evaluate --seeds 20` | **Offline benchmark** on synthetic data |
-| **Semantic Eval Fixtures** | **12 / 12 passing** (0.0% unexpected hallucination on fixtures) | `python evals/run_evals.py` | Deterministic checker on 12 fixture cases |
-| **Automated Test Suite** | **99 passed**, 1 skipped (`@pytest.mark.ollama`), 77% code coverage | `pytest -v --cov` | Offline tests validate pipeline wiring |
-| **Live Ollama Benchmark** | Matrix across alerts × 5 injections × 4 configs | `python evals/run_ollama_benchmark.py` | Requires local `ollama` serving `qwen2.5:3b` |
+| **Semantic Eval Fixtures** | **12 / 12 fixture checks passing** (offline by construction) | `python evals/run_evals.py` | Prompt pre-fills ID/runbook; bad cases injected with `model_construct` |
+| **Automated Test Suite** | **101 passed**, 1 skipped (`@pytest.mark.ollama`), 78% code coverage | `pytest -v --cov` | Offline tests validate pipeline wiring |
+| **Live Ollama Benchmark** | Not yet populated from live host run (Ollama unreachable in sandbox) | `python evals/run_ollama_benchmark.py` | Run locally with `ollama` serving `qwen2.5:3b` to generate `docs/ollama-injection-benchmark.md` |
 
 > **Evidence caveat:** ML metrics are evaluated on **synthetic traffic** (`ml/dataset.py`), and offline pytest triage tests verify pipeline guardrails using `_offline_triage_engine` rather than a live model. See [`docs/limitations-and-threat-model.md`](docs/limitations-and-threat-model.md) for the full threat model and limits.
 
@@ -126,7 +126,7 @@ minisoc-ai/
 
 - [x] **Milestone 0: Environment & Repo Setup** — Directory structure, `.gitignore`, `.wslconfig.example`, resource-capped `docker-compose.yml`, learning journal.
 - [x] **Milestone 1: Logs & Normalization** — ECS-inspired Pydantic schema; Apache, Docker JSON, SSH syslog parsers with `ipaddress` validation and UTC normalization; DuckDB store with deterministic SHA-256 `event_id` deduplication.
-- [x] **Milestone 2: Detection Engineering** — 10 YAML rules mapped to MITRE ATT&CK (`T1110.001`, `T1190`, `T1595.002`, `T1059`, `T1078`, `T1083`, `T1003`); DuckDB SQL engine with `time_bucket` tumbling windows and 1-hour SSH/web correlation; URL-decoding and `/**/` normalization tests.
+- [x] **Milestone 2: Detection Engineering** — 11 YAML rules mapped to MITRE ATT&CK (`T1110.001`, `T1190`, `T1595.002`, `T1059`, `T1078`, `T1083`, `T1003`, `T1071`); DuckDB SQL engine with `time_bucket` tumbling windows, 1-hour SSH/web correlation, and Threat Intel `ti:match` alerting; URL-decoding and `/**/` normalization tests.
 - [x] **Milestone 3: ML Offline Benchmark & Threshold Demo** — Feature engineering (`_pos`-safe rolling windows, Shannon entropy, lexical tokens); 20-seed Isolation Forest vs. XGBoost vs. Sigma comparison; attack-mix-shift test on a held-out split; threshold calibration demo.
 - [x] **Milestone 4: Local LLM Triage & Quarantine** — Ollama `qwen2.5:3b` client with explicit `offline_fallback` tagging; JSON MITRE/runbook lookup; `<untrusted_event_evidence>` XML quarantine and tag escaping; live Ollama benchmark script + pipeline guard tests.
 - [x] **Milestone 5: Guardrails, Evals & Audit Chain** — Policy severity floor and dismissal restrictions; runbook containment validation with `notify_analyst` fallback; per-action target validation; pending+decided approval deduplication; hash chain with monotonic `seq`, `.checkpoint` tail-truncation detection, HMAC support, and `FileLock`.

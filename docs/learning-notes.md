@@ -259,7 +259,7 @@ Four interacting components built:
 - In-memory mode (`:memory:`) used in tests for isolation.
 
 **C. AuditLog (`guardrails/audit_log.py`)**
-- Blockchain-style JSONL file: each entry stores `prev_hash` (SHA-256 of the previous entry) and `entry_hash` (SHA-256 of `prev_hash + canonical_payload_json`).
+- Blockchain-style JSONL file: each entry stores `prev_hash` (SHA-256 of the previous entry) and `entry_hash` (SHA-256 or HMAC-SHA256 binding `prev_hash`, `seq`, `entry_id`, `entry_type`, `timestamp`, and `canonical_payload_json`).
 - Genesis block uses `"0" * 64` as `prev_hash`.
 - `verify_chain()` replays all hashes from scratch and reports the first corrupted index.
 - Payload is serialized with `sort_keys=True, separators=(",",":")` for determinism.
@@ -285,7 +285,7 @@ Four interacting components built:
    Actual:   (False, 2) ✅
 ```
 
-**Why it works:** `verify_chain()` recomputes `SHA256(prev_hash + canonical_payload)` for every entry. When entry 2's payload changes, its recomputed hash differs from the stored `entry_hash`, immediately flagging that exact index. All subsequent entries are also invalid (their `prev_hash` references the original — now stale — hash), but we report only the *first* break to pinpoint the tampered record.
+**Why it works:** `verify_chain()` recomputes `SHA256(prev_hash|seq|entry_id|entry_type|timestamp|canonical_payload)` (or `HMAC-SHA256` when keyed) for every entry. When entry 2's payload or metadata changes, its recomputed hash differs from the stored `entry_hash`, immediately flagging that exact index. All subsequent entries are also invalid (their `prev_hash` references the original — now stale — hash), but we report only the *first* break to pinpoint the tampered record.
 
 **Why this matters for SOC:** Audit logs are only trustworthy if tampering is detectable. A SIEM that keeps mutable logs provides only a false sense of accountability. Hash chains transform a simple file into a cryptographic chain of custody.
 

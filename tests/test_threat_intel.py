@@ -47,3 +47,41 @@ def test_dispatcher_with_threat_intel():
     assert event is not None
     assert "ti:match" in event.tags
     assert "ti:category:C2_INFRASTRUCTURE" in event.tags
+
+
+def test_threat_intel_triggers_detection_rule_and_enriches_prompt():
+    """Verify ti:match events trigger soc-rule-ti-011 and propagate into triage prompts."""
+    from ingestion.duckdb_store import DuckDBStore
+    from detections.engine import DetectionEngine
+    from llm.prompts import build_hardened_triage_prompt
+    from llm.rag.retriever import KnowledgeRetriever
+
+    store = DuckDBStore(db_path=":memory:")
+    line = '198.51.100.4 - - [05/Nov/2026:01:00:00 +0000] "GET /index.html HTTP/1.1" 200 120 "-" "Mozilla/5.0"'
+    ev = parse_line(line, log_source="web", enrich_ti=True)
+    assert ev is not None
+    store.insert_events([ev])
+
+    engine = DetectionEngine(db_conn=store.conn)
+    engine.load_rules_from_dir("detections/rules")
+    alerts = engine.run_all_rules()
+
+    ti_alerts = [a for a in alerts if a.rule_id == "soc-rule-ti-011"]
+    assert len(ti_alerts) == 1
+    assert "ti:actor:APT28" in ti_alerts[0].evidence
+
+    ctx = KnowledgeRetriever().retrieve("T1071")
+    prompt = build_hardened_triage_prompt(
+        {
+            "alert_id": ti_alerts[0].alert_id,
+            "rule_title": ti_alerts[0].rule_title,
+            "severity": "HIGH",
+            "source_ip": ti_alerts[0].source_ip,
+            "tags": ev.tags,
+            "evidence": ti_alerts[0].evidence,
+        },
+        ctx,
+    )
+    assert "Threat Intelligence Enrichment: ti:match" in prompt
+    assert "ti:actor:APT28" in prompt
+    store.close()

@@ -64,7 +64,7 @@ class DetectionEngine:
                 data = yaml.safe_load(f)
                 rule = DetectionRule(**data)
                 self.rules.append(rule)
-        
+
         # Sort rules deterministically by rule id
         self.rules.sort(key=lambda r: r.id)
         return len(self.rules)
@@ -131,7 +131,7 @@ class DetectionEngine:
 
         if spec.type == DetectionType.PATTERN:
             return f"""
-                SELECT event_id, timestamp, source_ip, user_name, http_url, http_user_agent, raw_event
+                SELECT event_id, timestamp, source_ip, user_name, http_url, http_user_agent, raw_event, tags
                 FROM events
                 WHERE {where_clause}
             """
@@ -147,7 +147,8 @@ class DetectionEngine:
                        max(timestamp) as last_seen,
                        list(event_id) as matched_event_ids,
                        string_agg(DISTINCT coalesce(user_name, '-'), ', ') as target_users,
-                       string_agg(DISTINCT coalesce(http_url, raw_event), ' | ') as sample_evidence
+                       string_agg(DISTINCT coalesce(http_url, raw_event), ' | ') as sample_evidence,
+                       list_distinct(flatten(list(coalesce(tags, [])))) as event_tags
                 FROM events
                 WHERE {where_clause}
                 GROUP BY {group_cols}, time_window
@@ -172,6 +173,8 @@ class DetectionEngine:
             for r in rows:
                 ev_id = r["event_id"]
                 evidence = r.get("http_url") or r.get("raw_event") or "pattern match"
+                ti_tags = [str(t) for t in (r.get("tags") or []) if str(t).startswith("ti:")]
+                ti_suffix = f" [Threat Intel: {', '.join(ti_tags)}]" if ti_tags else ""
                 alert_id = generate_deterministic_alert_id(rule.id, [ev_id])
                 alerts.append(Alert(
                     alert_id=alert_id,
@@ -185,7 +188,7 @@ class DetectionEngine:
                     target_user=r.get("user_name"),
                     matched_event_ids=[ev_id],
                     event_count=1,
-                    evidence=f"Matched payload: {evidence}",
+                    evidence=f"Matched payload: {evidence}{ti_suffix}",
                     status=AlertStatus.NEW,
                 ))
 
@@ -193,6 +196,9 @@ class DetectionEngine:
             for r in rows:
                 matched_ids = [str(x) for x in (r.get("matched_event_ids") or [])]
                 evidence = r.get("sample_evidence") or f"Threshold met: {r.get('event_count')} occurrences"
+                ti_tags = [str(t) for t in (r.get("event_tags") or []) if str(t).startswith("ti:")]
+                if ti_tags and "[Threat Intel:" not in evidence:
+                    evidence = f"{evidence} [Threat Intel: {', '.join(ti_tags)}]"
                 alert_id = generate_deterministic_alert_id(rule.id, matched_ids)
                 alerts.append(Alert(
                     alert_id=alert_id,

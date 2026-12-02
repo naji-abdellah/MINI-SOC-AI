@@ -21,9 +21,7 @@ from detections.engine import DetectionEngine
 def test_engine():
     """Create an in-memory DuckDB instance and DetectionEngine."""
     conn = duckdb.connect(":memory:")
-    # Initialize events table via DuckDBStore
-    store = DuckDBStore(db_path=":memory:")
-    # Share connection or create tables directly
+    # Create events table directly matching DuckDBStore schema
     conn.execute("""
         CREATE TABLE events (
             event_id VARCHAR PRIMARY KEY,
@@ -237,13 +235,13 @@ def test_alert_generation_idempotency(test_engine):
     """)
 
     # First run
-    alerts_run1 = engine.run_all_rules()
+    engine.run_all_rules()
     cur1 = conn.cursor()
     count_run1 = cur1.execute("SELECT count(*) FROM alerts;").fetchall()[0][0]
     cur1.close()
 
     # Second run on identical data
-    alerts_run2 = engine.run_all_rules()
+    engine.run_all_rules()
     cur2 = conn.cursor()
     count_run2 = cur2.execute("SELECT count(*) FROM alerts;").fetchall()[0][0]
     cur2.close()

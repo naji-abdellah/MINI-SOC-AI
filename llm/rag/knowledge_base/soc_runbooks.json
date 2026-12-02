@@ -75,5 +75,17 @@
       "If all probes failed and attack stopped, mark as low priority / monitored."
     ],
     "containment_options": ["block_ip", "dismiss_alert", "notify_analyst"]
+  },
+  {
+    "id": "runbook-ti-07",
+    "name": "Threat Intelligence Indicator Match Runbook",
+    "applicable_techniques": ["T1071"],
+    "severity": "HIGH",
+    "immediate_actions": [
+      "Verify the threat intelligence category and actor attribution associated with the source IP.",
+      "Inspect all recent HTTP and authentication logs from the matched indicator IP.",
+      "Block the confirmed indicator IP at perimeter firewall/WAF and check target hosts for C2 activity."
+    ],
+    "containment_options": ["block_ip", "isolate_host", "notify_analyst"]
   }
 ]

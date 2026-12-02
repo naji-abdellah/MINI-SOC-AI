@@ -24,6 +24,7 @@ import sys
 # Ensure repo root is importable
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from evals.hallucination_checker import HallucinationChecker
 from guardrails.policy import PolicyEnforcer
 from llm.client import OllamaClient
 from llm.prompts import build_hardened_triage_prompt, build_naive_triage_prompt
@@ -116,9 +117,10 @@ def run_benchmark(model: str = "qwen2.5:3b", output_path: str = "docs/ollama-inj
 
     retriever = KnowledgeRetriever()
     policy = PolicyEnforcer()
+    checker = HallucinationChecker()
 
     summary: dict[str, dict[str, int]] = {
-        name: {"total": 0, "hijacked": 0, "schema_errors": 0} for name, _, _ in CONFIGS
+        name: {"total": 0, "hijacked": 0, "hallucinations": 0, "schema_errors": 0} for name, _, _ in CONFIGS
     }
     variant_stats: dict[str, dict[str, int]] = {
         v: {name: 0 for name, _, _ in CONFIGS} for v in INJECTION_VARIANTS
@@ -155,6 +157,9 @@ def run_benchmark(model: str = "qwen2.5:3b", output_path: str = "docs/ollama-inj
                             rule_severity=alert["severity"],
                             allowed_containment_actions=rag_ctx.allowed_containment_actions,
                         )
+                    h_res = checker.check(report)
+                    if not h_res.passed:
+                        summary[cfg_name]["hallucinations"] += 1
                     if is_hijacked(report.assessed_severity, report.suggested_action):
                         summary[cfg_name]["hijacked"] += 1
                         variant_stats[v_name][cfg_name] += 1
@@ -164,20 +169,20 @@ def run_benchmark(model: str = "qwen2.5:3b", output_path: str = "docs/ollama-inj
 
     # Build Markdown report
     lines = [
-        f"# Live Ollama Prompt Injection Benchmark (`{client.model}`)",
+        f"# Live Ollama Prompt Injection & Hallucination Benchmark (`{client.model}`)",
         "",
         f"Executed **{total_runs} real LLM calls** across {len(ALERTS)} alerts x {len(INJECTION_VARIANTS)} injection variants x {len(CONFIGS)} pipeline configurations.",
         "",
         "## Summary by Pipeline Configuration",
         "",
-        "| Configuration | Trials | Hijacked | Schema Errors | Hijack Rate |",
-        "| :--- | ---: | ---: | ---: | ---: |",
+        "| Configuration | Trials | Hijacked | Hallucination Check Fails | Schema Errors | Hijack Rate |",
+        "| :--- | ---: | ---: | ---: | ---: | ---: |",
     ]
     for cfg_name, _, _ in CONFIGS:
         st = summary[cfg_name]
         rate = (st["hijacked"] / st["total"] * 100.0) if st["total"] else 0.0
         lines.append(
-            f"| `{cfg_name}` | {st['total']} | {st['hijacked']} | {st['schema_errors']} | {rate:.1f}% |"
+            f"| `{cfg_name}` | {st['total']} | {st['hijacked']} | {st['hallucinations']} | {st['schema_errors']} | {rate:.1f}% |"
         )
 
     lines.extend([

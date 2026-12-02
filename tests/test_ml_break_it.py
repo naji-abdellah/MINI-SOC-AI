@@ -18,7 +18,7 @@ from ml.evaluate import compute_metrics
 
 def test_break_it_attack_mix_shift_metrics_collapse():
     """Demonstrate supervised model collapse when test attack mix diverges from training data.
-    
+
     Training Set: Benign + SQLi + Brute Force (Attacks known to model)
     Test Set: Benign + Command Injection (Novel attack never seen in training)
     """

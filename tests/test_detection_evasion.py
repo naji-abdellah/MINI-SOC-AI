@@ -42,7 +42,7 @@ def evasion_db():
 
 def test_break_it_url_encoded_traversal_evasion(evasion_db):
     """Break-It Exercise 1: URL-encoded Path Traversal.
-    
+
     Attack payload: %2e%2e%2f%2e%2e%2fetc%2fpasswd (URL-encoded '../')
     Observation: A naive rule searching only for literal '../' misses the attack!
     Resolution: Our engine queries both raw and url_decode(http_url) to catch the evasion.
@@ -79,7 +79,7 @@ def test_break_it_url_encoded_traversal_evasion(evasion_db):
 
 def test_break_it_sqli_comment_and_casing_evasion(evasion_db):
     """Break-It Exercise 2: SQL Injection with inline comments and mixed case.
-    
+
     Attack payload: id=1'/**/uNiOn/**/sElEcT/**/1,2,3--
     Notice: Unlike payloads containing version(), NO literal pattern in soc-rule-sqli-001 matches
     this string without stripping inline '/**/' comments first.

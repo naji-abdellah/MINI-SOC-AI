@@ -53,7 +53,7 @@ class ApprovalGate:
 
     def __init__(self, db_path: str = ":memory:") -> None:
         self._db_path = db_path
-        self._conn = duckdb.connect(db_path)
+        self._conn: Optional[duckdb.DuckDBPyConnection] = duckdb.connect(db_path)
         self._conn.execute(self._CREATE_TABLE)
         # Migrate table if target_entity column was missing in older schema
         try:
@@ -62,6 +62,11 @@ class ApprovalGate:
                 self._conn.execute("ALTER TABLE approvals ADD COLUMN target_entity VARCHAR")
         except Exception:
             pass
+
+    def _require_conn(self) -> duckdb.DuckDBPyConnection:
+        if self._conn is None:
+            raise RuntimeError("ApprovalGate database connection is closed.")
+        return self._conn
 
     # ------------------------------------------------------------------
     # Public API
@@ -73,7 +78,8 @@ class ApprovalGate:
         target_entity: Optional[str] = None,
     ) -> ApprovalRequest:
         """Create a pending approval request for *report*, preventing duplicates for any existing alert_id."""
-        existing = self._conn.execute(
+        conn = self._require_conn()
+        existing = conn.execute(
             "SELECT request_id FROM approvals WHERE alert_id = ?",
             [report.alert_id],
         ).fetchall()
@@ -155,7 +161,7 @@ class ApprovalGate:
 
     def _upsert(self, req: ApprovalRequest) -> None:
         """Insert or replace *req* in the DuckDB table."""
-        self._conn.execute(
+        self._require_conn().execute(
             """
             INSERT OR REPLACE INTO approvals
                 (request_id, alert_id, suggested_action,
@@ -176,7 +182,7 @@ class ApprovalGate:
 
     def _fetch(self, request_id: str) -> ApprovalRequest:
         """Load an :class:`ApprovalRequest` from DuckDB by ID."""
-        rows = self._conn.execute(
+        rows = self._require_conn().execute(
             "SELECT request_id, alert_id, suggested_action, analyst_notes, status, analyst, timestamp, target_entity FROM approvals WHERE request_id = ?",
             [request_id],
         ).fetchall()

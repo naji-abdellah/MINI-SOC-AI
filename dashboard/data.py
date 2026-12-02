@@ -26,15 +26,6 @@ def _conn(db_path: str = _DEFAULT_DB) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(db_path, read_only=True)
 
 
-def _get_table_columns(con: duckdb.DuckDBPyConnection, table_name: str) -> set[str]:
-    """Return set of column names for a table."""
-    try:
-        rows = con.execute(f"PRAGMA table_info('{table_name}')").fetchall()
-        return {r[1].lower() for r in rows}
-    except Exception:
-        return set()
-
-
 # ---------------------------------------------------------------------------
 # Alert volume
 # ---------------------------------------------------------------------------
@@ -46,17 +37,11 @@ def alert_volume_by_hour(db_path: str = _DEFAULT_DB) -> pd.DataFrame:
     """
     try:
         con = _conn(db_path)
-        cols = _get_table_columns(con, "alerts")
-        time_col = "timestamp" if "timestamp" in cols else "detected_at" if "detected_at" in cols else None
-        if not time_col:
-            con.close()
-            return pd.DataFrame(columns=["hour", "count"])
-
         df = con.execute(
-            f"""
+            """
             SELECT
-                strftime(date_trunc('hour', {time_col}), '%Y-%m-%d %H:%M') AS hour,
-                COUNT(*)                                                     AS count
+                strftime(date_trunc('hour', timestamp), '%Y-%m-%d %H:%M') AS hour,
+                COUNT(*)                                                  AS count
             FROM   alerts
             GROUP  BY 1
             ORDER  BY 1
@@ -90,29 +75,24 @@ def alert_severity_counts(db_path: str = _DEFAULT_DB) -> pd.DataFrame:
 
 
 def recent_alerts(db_path: str = _DEFAULT_DB, limit: int = 50) -> pd.DataFrame:
-    """Return the *limit* most recent alerts.
+    """Return the *limit* most recent alerts from the DetectionEngine alerts table.
 
     Columns: ``alert_id``, ``rule_id``, ``severity``, ``detected_at``,
     ``rule_title``, ``description``.
     """
     try:
         con = _conn(db_path)
-        cols = _get_table_columns(con, "alerts")
-        time_col = "timestamp" if "timestamp" in cols else "detected_at" if "detected_at" in cols else "NULL"
-        desc_col = "evidence" if "evidence" in cols else "description" if "description" in cols else "''"
-        title_col = "rule_title" if "rule_title" in cols else "rule_id"
-
         df = con.execute(
             f"""
-            SELECT 
-                alert_id, 
-                rule_id, 
-                UPPER(severity) AS severity, 
-                {time_col} AS detected_at,
-                {title_col} AS rule_title, 
-                {desc_col} AS description
+            SELECT
+                alert_id,
+                rule_id,
+                UPPER(severity) AS severity,
+                timestamp AS detected_at,
+                rule_title,
+                evidence AS description
             FROM   alerts
-            ORDER  BY {time_col} DESC
+            ORDER  BY timestamp DESC
             LIMIT  {int(limit)}
             """
         ).df()
@@ -131,57 +111,29 @@ def recent_alerts(db_path: str = _DEFAULT_DB, limit: int = 50) -> pd.DataFrame:
 def mitre_coverage(db_path: str = _DEFAULT_DB) -> pd.DataFrame:
     """Return alert counts grouped by MITRE technique ID.
 
-    Columns: ``mitre_technique_id``, ``mitre_technique_name``, ``count``.
+    Columns: ``mitre_tactic``, ``mitre_technique_id``, ``mitre_technique_name``, ``count``.
     """
-    _RULE_TO_MITRE: dict[str, str] = {
-        "sqli_error_or_union": "T1190",
-        "path_traversal_lfi": "T1083",
-        "ssh_brute_force": "T1110.001",
-        "web_login_brute_force": "T1110.001",
-        "os_command_injection": "T1059",
-        "scanner_user_agents": "T1595.002",
-        "sensitive_file_probing": "T1083",
-        "xss_script_injection": "T1190",
-        "admin_access_after_brute_force": "T1078",
-        "sensitive_os_credential_access": "T1003",
-    }
     try:
         con = _conn(db_path)
-        cols = _get_table_columns(con, "alerts")
-        if "mitre_technique_id" in cols:
-            name_expr = "mitre_technique_name" if "mitre_technique_name" in cols else "''"
-            tactic_expr = "mitre_tactic" if "mitre_tactic" in cols else "''"
-            df = con.execute(
-                f"""
-                SELECT 
-                    {tactic_expr} AS mitre_tactic,
-                    mitre_technique_id, 
-                    {name_expr} AS mitre_technique_name, 
-                    COUNT(*) AS count 
-                FROM alerts 
-                WHERE mitre_technique_id IS NOT NULL
-                  AND mitre_technique_id != ''
-                  AND mitre_technique_id != 'T0000'
-                GROUP BY 1, 2, 3 
-                ORDER BY count DESC
-                """
-            ).df()
-        else:
-            rows = con.execute(
-                "SELECT rule_id, COUNT(*) AS cnt FROM alerts GROUP BY rule_id"
-            ).fetchall()
-            records: dict[str, int] = {}
-            for rule_id, cnt in rows:
-                mid = _RULE_TO_MITRE.get(rule_id, "T0000")
-                records[mid] = records.get(mid, 0) + cnt
-            df = pd.DataFrame(
-                [{"mitre_technique_id": k, "mitre_technique_name": "", "count": v} for k, v in records.items()]
-            ).sort_values("count", ascending=False)
-
+        df = con.execute(
+            """
+            SELECT
+                mitre_tactic,
+                mitre_technique_id,
+                mitre_technique_name,
+                COUNT(*) AS count
+            FROM alerts
+            WHERE mitre_technique_id IS NOT NULL
+              AND mitre_technique_id != ''
+              AND mitre_technique_id != 'T0000'
+            GROUP BY 1, 2, 3
+            ORDER BY count DESC
+            """
+        ).df()
         con.close()
         return df
     except Exception:
-        return pd.DataFrame(columns=["mitre_technique_id", "mitre_technique_name", "count"])
+        return pd.DataFrame(columns=["mitre_tactic", "mitre_technique_id", "mitre_technique_name", "count"])
 
 
 # ---------------------------------------------------------------------------

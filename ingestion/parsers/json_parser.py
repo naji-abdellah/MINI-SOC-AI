@@ -88,6 +88,7 @@ def parse_json_log(line: str, log_source: str = "json_log") -> Optional[Normaliz
     # Case 2: Direct Structured JSON Event
     # Expected fields: timestamp/@timestamp/time, method, url, status/status_code, ip/source_ip
     ts_field = data.get("@timestamp") or data.get("timestamp") or data.get("time")
+    event_tags: list[str] = []
     if ts_field:
         try:
             parsed_dt = date_parser.parse(str(ts_field))
@@ -96,6 +97,7 @@ def parse_json_log(line: str, log_source: str = "json_log") -> Optional[Normaliz
             return None
     else:
         dt = datetime.now(timezone.utc)
+        event_tags.append("fabricated_timestamp")
 
     method = data.get("http_method") or data.get("method")
     url = data.get("http_url") or data.get("url")
@@ -111,10 +113,10 @@ def parse_json_log(line: str, log_source: str = "json_log") -> Optional[Normaliz
         except ValueError:
             pass
 
-    status_code = int(status) if status is not None and str(status).isdigit() else None
+    json_status_code: Optional[int] = int(status) if status is not None and str(status).isdigit() else None
     outcome = EventOutcome.UNKNOWN
-    if status_code is not None:
-        outcome = EventOutcome.SUCCESS if status_code < 400 else EventOutcome.FAILURE
+    if json_status_code is not None:
+        outcome = EventOutcome.SUCCESS if json_status_code < 400 else EventOutcome.FAILURE
     elif "outcome" in data:
         try:
             outcome = EventOutcome(data["outcome"])
@@ -129,10 +131,11 @@ def parse_json_log(line: str, log_source: str = "json_log") -> Optional[Normaliz
         source_ip=str(ip).strip() if (ip and is_valid_ip(str(ip))) else None,
         http_method=str(method).upper() if method else None,
         http_url=str(url) if url else None,
-        http_status_code=status_code,
+        http_status_code=json_status_code,
         http_user_agent=str(user_agent) if user_agent else None,
         user_name=str(user) if user else None,
         log_source=log_source,
         raw_event=clean_line,
+        tags=event_tags,
         extra={k: v for k, v in data.items() if k not in ("@timestamp", "timestamp", "time", "method", "url", "status", "ip", "user")},
     )

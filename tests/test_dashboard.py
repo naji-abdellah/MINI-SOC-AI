@@ -22,34 +22,79 @@ from guardrails.audit_log import AuditLog
 
 @pytest.fixture
 def test_db(tmp_path: Path):
-    """Sets up a test DuckDB database with mock alerts and approvals."""
+    """Sets up a test DuckDB database using the real DetectionEngine alerts schema and ApprovalGate schema."""
+    from detections.engine import DetectionEngine
+    from detections.rule_schema import Alert, RuleSeverity
+
     db_file = str(tmp_path / "test_minisoc.duckdb")
     con = duckdb.connect(db_file)
+    engine = DetectionEngine(db_conn=con)
 
-    # Alerts table
-    con.execute(
-        """
-        CREATE TABLE alerts (
-            alert_id VARCHAR PRIMARY KEY,
-            rule_id VARCHAR NOT NULL,
-            severity VARCHAR NOT NULL,
-            detected_at TIMESTAMPTZ NOT NULL,
-            description VARCHAR NOT NULL,
-            matched_event_ids VARCHAR[]
-        )
-        """
-    )
     now = datetime.now(timezone.utc)
-    con.execute(
-        """
-        INSERT INTO alerts VALUES 
-        ('a1', 'sqli_error_or_union', 'HIGH', ?, 'SQL injection detected', ['e1']),
-        ('a2', 'ssh_brute_force', 'HIGH', ?, 'SSH brute force', ['e2', 'e3']),
-        ('a3', 'os_command_injection', 'CRITICAL', ?, 'OS command injection', ['e4']),
-        ('a4', 'scanner_user_agents', 'LOW', ?, 'Scanner detected', ['e5'])
-        """,
-        [now, now, now, now],
-    )
+    alerts = [
+        Alert(
+            alert_id="a1",
+            timestamp=now,
+            rule_id="soc-rule-sqli-001",
+            rule_title="SQL Injection Payload Probing",
+            severity=RuleSeverity.HIGH,
+            mitre_tactic="Initial Access",
+            mitre_technique_id="T1190",
+            mitre_technique_name="Exploit Public-Facing Application",
+            source_ip="198.51.100.25",
+            matched_event_ids=["e1"],
+            event_count=1,
+            evidence="SQL injection detected",
+        ),
+        Alert(
+            alert_id="a2",
+            timestamp=now,
+            rule_id="soc-rule-auth-003",
+            rule_title="SSH Authentication Brute Force",
+            severity=RuleSeverity.HIGH,
+            mitre_tactic="Credential Access",
+            mitre_technique_id="T1110.001",
+            mitre_technique_name="Brute Force: Password Guessing",
+            source_ip="203.0.113.10",
+            matched_event_ids=["e2", "e3"],
+            event_count=2,
+            evidence="SSH brute force",
+        ),
+        Alert(
+            alert_id="a3",
+            timestamp=now,
+            rule_id="soc-rule-exec-005",
+            rule_title="OS Command Injection Attempt",
+            severity=RuleSeverity.CRITICAL,
+            mitre_tactic="Execution",
+            mitre_technique_id="T1059",
+            mitre_technique_name="Command and Scripting Interpreter",
+            source_ip="192.0.2.15",
+            matched_event_ids=["e4"],
+            event_count=1,
+            evidence="OS command injection",
+        ),
+        Alert(
+            alert_id="a4",
+            timestamp=now,
+            rule_id="soc-rule-recon-006",
+            rule_title="Automated Scanner User-Agent",
+            severity=RuleSeverity.LOW,
+            mitre_tactic="Reconnaissance",
+            mitre_technique_id="T1595.002",
+            mitre_technique_name="Active Scanning: Vulnerability Scanning",
+            source_ip="198.51.100.4",
+            matched_event_ids=["e5"],
+            event_count=1,
+            evidence="Scanner detected",
+        ),
+    ]
+    import pandas as pd
+    df = pd.DataFrame([a.to_duckdb_row() for a in alerts])
+    con.register("seed_alerts_df", df)
+    con.execute("INSERT INTO alerts SELECT * FROM seed_alerts_df")
+    con.unregister("seed_alerts_df")
+    assert engine is not None
 
     # Approvals table
     con.execute(

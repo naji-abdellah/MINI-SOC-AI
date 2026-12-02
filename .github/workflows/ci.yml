@@ -27,11 +27,11 @@ jobs:
 
       - name: Lint with ruff
         run: |
-          ruff check . --select E,F,W --ignore E501,F401 || true
+          ruff check . --select E,F,W --ignore E501,F401
 
       - name: Type check with mypy
         run: |
-          mypy guardrails ingestion detections evals llm ml --ignore-missing-imports || true
+          mypy guardrails ingestion detections evals llm ml --ignore-missing-imports
 
       - name: Validate Detection Rules
         run: |

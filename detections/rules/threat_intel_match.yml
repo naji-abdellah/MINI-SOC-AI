@@ -1,0 +1,31 @@
+id: soc-rule-ti-011
+title: Threat Intelligence IP Match
+description: Flags events whose source IP matched an indicator in the threat intelligence feed (tagged ti:match during ingestion).
+author: Naji Abdellah
+status: stable
+severity: high
+references:
+  - https://attack.mitre.org/techniques/T1071/
+tags:
+  - threat-intel
+  - c2
+mitre:
+  tactic: Command and Control
+  technique_id: T1071
+  technique_name: Application Layer Protocol
+detection:
+  type: correlation
+  custom_sql: |
+    SELECT source_ip,
+           string_agg(DISTINCT coalesce(user_name, '-'), ', ') as target_users,
+           count(*) as event_count,
+           min(timestamp) as first_seen,
+           max(timestamp) as last_seen,
+           list(event_id) as matched_event_ids,
+           'Threat Intel indicator match for IP ' || coalesce(source_ip, 'unknown') || ' (' || array_to_string(list_distinct(flatten(list(tags))), ', ') || ')' as sample_evidence
+    FROM events
+    WHERE list_contains(tags, 'ti:match')
+    GROUP BY source_ip
+    HAVING count(*) >= 1
+falsepositives:
+  - Shared NAT gateways or Tor exit nodes used by legitimate visitors.

@@ -59,10 +59,19 @@ def test_break_it_malformed_logs():
 
     for line in malformed_samples:
         event = parse_line(line, log_source="break_it_test", fallback_on_unmatched=True)
-        # Pipeline must not crash; fallback event must preserve raw data
+        # Pipeline must not crash; fallback event must preserve raw data and mark fabricated timestamp
         assert event is not None
         assert event.raw_event == line
         assert ("unparsed" in event.tags or "malformed_candidate" in event.tags or event.event_category == EventCategory.UNKNOWN)
+        assert "fabricated_timestamp" in event.tags
+
+
+def test_break_it_json_missing_timestamp_tagged():
+    """Verify structured JSON events lacking any timestamp field are tagged with fabricated_timestamp."""
+    from ingestion.parsers.json_parser import parse_json_log
+    ev = parse_json_log('{"method": "GET", "url": "/health", "status": 200, "source_ip": "10.0.0.5"}')
+    assert ev is not None
+    assert "fabricated_timestamp" in ev.tags
 
 
 def test_break_it_malformed_file_ingestion():

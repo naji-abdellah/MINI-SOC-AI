@@ -328,7 +328,7 @@ if page == "Dashboard Overview":
                     </div>
                     <div style="display:flex; align-items:center; gap:32px; flex-wrap:wrap;">
                         <div>
-                            <div style="font-size:11px; color:#71717a; text-transform:uppercase; font-weight:600;">Lead Analyst</div>
+                            <div style="font-size:11px; color:#71717a; text-transform:uppercase; font-weight:600;">Analyst (Demo)</div>
                             <div style="font-size:13px; color:#e4e4e7; font-weight:500; margin-top:2px;">Naji Abdellah</div>
                         </div>
                         <div>
@@ -336,8 +336,8 @@ if page == "Dashboard Overview":
                             <div style="font-size:13px; color:#fb923c; font-weight:500; margin-top:2px;">{pending_count} Action(s) Awaiting Approval</div>
                         </div>
                         <div>
-                            <div style="font-size:11px; color:#71717a; text-transform:uppercase; font-weight:600;">Response SLA</div>
-                            <div style="font-size:13px; color:#4ade80; font-weight:500; margin-top:2px;">Target: &lt; 15m (Real-time)</div>
+                            <div style="font-size:11px; color:#71717a; text-transform:uppercase; font-weight:600;">Response SLA (Demo Value)</div>
+                            <div style="font-size:13px; color:#4ade80; font-weight:500; margin-top:2px;">Placeholder Target: &lt; 15m</div>
                         </div>
                         <div>
                             <div style="font-size:11px; color:#71717a; text-transform:uppercase; font-weight:600;">Hardware Mode</div>
@@ -663,7 +663,7 @@ elif page == "Immutable Audit Chain":
         st.markdown(
             f"""
             - **Ledger Storage File:** `{chain['log_path']}`
-            - **Hashing Algorithm:** `SHA-256(prev_hash + canonical_json_payload)`
+            - **Hashing Algorithm:** `SHA-256` (or `HMAC-SHA256` with `AUDIT_HMAC_KEY`) over `prev_hash|seq|entry_id|entry_type|timestamp|canonical_payload`
             - **Genesis Block Sentinel:** `{'0' * 64}`
             - **Integrity Guarantee:** Any alteration in a previous log immediately invalidates its block hash and breaks all subsequent links.
             """

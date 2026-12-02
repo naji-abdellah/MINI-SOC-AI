@@ -40,7 +40,7 @@ class MitreAttackMapping(BaseModel):
 class RuleDetectionSpec(BaseModel):
     """Detection criteria and execution logic."""
     type: DetectionType = Field(default=DetectionType.PATTERN)
-    
+
     # Pattern matching fields (case-insensitive substring or regex)
     url_patterns: List[str] = Field(default_factory=list, description="Substrings/regex to match in http_url")
     user_agent_patterns: List[str] = Field(default_factory=list, description="Patterns for http_user_agent")
@@ -49,7 +49,7 @@ class RuleDetectionSpec(BaseModel):
     status_codes: List[int] = Field(default_factory=list, description="HTTP response status codes to filter by")
     event_category: Optional[str] = Field(default=None, description="Event category filter (web, authentication, etc.)")
     event_outcome: Optional[str] = Field(default=None, description="Event outcome filter (success, failure)")
-    
+
     # Threshold / Aggregation fields
     time_window_seconds: int = Field(default=300, description="Sliding time window for aggregations in seconds")
     threshold_count: int = Field(default=1, description="Minimum events needed to trigger alert")

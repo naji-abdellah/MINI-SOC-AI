@@ -213,6 +213,24 @@ class OllamaClient:
                 retrieved_runbook="Compromised Account Response Runbook",
                 source="offline_fallback",
             )
+        elif grounded_tid == "T1071" or (not grounded_tid and "t1071" in prompt_lower):
+            return TriageReport(
+                alert_id=alert_id,
+                incident_summary="Traffic involving known threat-intelligence indicator IP detected.",
+                mitre_technique_id="T1071",
+                mitre_technique_name="Application Layer Protocol",
+                confidence_score=0.91,
+                assessed_severity="HIGH",
+                suggested_action="block_ip",
+                investigation_steps=[
+                    "Verify matched threat intelligence actor and category tags.",
+                    "Inspect all logs from the flagged source IP for lateral or C2 activity.",
+                    "Block the indicator IP at perimeter firewall/WAF."
+                ],
+                reasoning="Source IP matched local threat intelligence indicator feed (ti:match). Grounded in T1071.",
+                retrieved_runbook="Threat Intelligence Indicator Match Runbook",
+                source="offline_fallback",
+            )
         elif grounded_tid in ("T1595", "T1595.002", "T1046") or (not grounded_tid and ("scanner" in prompt_lower or "t1595" in prompt_lower)):
             return TriageReport(
                 alert_id=alert_id,

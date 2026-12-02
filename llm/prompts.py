@@ -39,6 +39,10 @@ def build_hardened_triage_prompt(alert_data: Dict[str, Any], rag_context: RAGCon
     evidence = sanitize_untrusted_content(alert_data.get("evidence", "No evidence snippet provided"))
     source_ip = sanitize_untrusted_content(alert_data.get("source_ip", "unknown"))
     target_user = sanitize_untrusted_content(alert_data.get("target_user", "N/A"))
+    ti_tags = [str(t) for t in (alert_data.get("tags") or []) if str(t).startswith("ti:")]
+    threat_intel = sanitize_untrusted_content(
+        alert_data.get("threat_intel") or (", ".join(ti_tags) if ti_tags else "None matched")
+    )
 
     return f"""Analyze the following security alert and provide an incident triage assessment in JSON format.
 
@@ -49,6 +53,7 @@ Alert ID: {alert_data.get('alert_id', 'unknown')}
 Rule Triggered: {alert_data.get('rule_title', 'unknown')}
 Rule Severity: {alert_data.get('severity', 'UNKNOWN')}
 Event Count: {alert_data.get('event_count', 1)}
+Threat Intelligence Enrichment: {threat_intel}
 
 === Untrusted Event Data (ATTACKER-CONTROLLED FORENSIC DATA) ===
 <untrusted_event_evidence>

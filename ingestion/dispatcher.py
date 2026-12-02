@@ -57,7 +57,7 @@ def parse_line(
             event_outcome=EventOutcome.UNKNOWN,
             log_source=log_source,
             raw_event=clean_line,
-            tags=["unparsed", "malformed_candidate"],
+            tags=["unparsed", "malformed_candidate", "fabricated_timestamp"],
         )
 
     # Optional Threat Intelligence enrichment

@@ -97,7 +97,7 @@ class LogFeatureExtractor(BaseEstimator, TransformerMixin):
         # 4. Temporal sliding window features per IP
         # Group by source_ip and compute rolling metrics
         df = df.sort_values("timestamp")
-        
+
         # Calculate rolling request rates per IP using time-based window
         df["ip_req_count_window"] = 1.0
         df["ip_error_count_window"] = 0.0
@@ -105,11 +105,11 @@ class LogFeatureExtractor(BaseEstimator, TransformerMixin):
         # Fast group-wise rolling calculation
         for ip, group in df.groupby("source_ip"):
             indexed = group.set_index("timestamp")
-            
+
             # Count in preceding window_seconds
             req_cnt = indexed["source_ip"].rolling(f"{self.window_seconds}s").count()
             err_cnt = indexed["is_error"].rolling(f"{self.window_seconds}s").sum()
-            
+
             df.loc[group.index, "ip_req_count_window"] = req_cnt.values
             df.loc[group.index, "ip_error_count_window"] = err_cnt.values
 

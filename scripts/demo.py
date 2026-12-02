@@ -127,7 +127,7 @@ def run_pipeline(
             "mitre_technique_id": alert.mitre_technique_id,
             "evidence": alert.evidence,
         }
-        report = triage_coord.triage_alert(alert_dict)
+        triage_coord.triage_alert(alert_dict)
         triaged_count += 1
 
     print(f"[+] Step 4: Triaged {triaged_count} alerts with policy enforcement & approval queuing")

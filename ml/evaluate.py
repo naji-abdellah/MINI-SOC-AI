@@ -9,7 +9,7 @@ Offline ML benchmark comparing:
 import argparse
 from pathlib import Path
 import time
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 from sklearn.metrics import (
@@ -27,7 +27,7 @@ from ml.features import LogFeatureExtractor
 from ml.models import IsolationForestDetector, XGBoostDetector, save_models
 
 
-def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_score: np.ndarray = None) -> Dict[str, float]:
+def compute_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_score: Optional[np.ndarray] = None) -> Dict[str, float]:
     """Compute standard SOC detection metrics."""
     tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
     precision = precision_score(y_true, y_pred, zero_division=0)
@@ -186,7 +186,7 @@ def _aggregate_metrics(metrics_list: List[Dict[str, float]], keys: List[str]) ->
 def run_multi_seed_experiment(
     n_samples: int = 3000,
     seeds: Optional[List[int]] = None,
-) -> Dict[str, object]:
+) -> Dict[str, Any]:
     """Run comparative benchmark across multiple seeds and aggregate mean +- std."""
     if seeds is None:
         seeds = list(range(42, 62))  # 20 seeds by default
@@ -227,7 +227,7 @@ def run_multi_seed_experiment(
     }
 
 
-def generate_markdown_report(multi_stats: Dict[str, object]) -> str:
+def generate_markdown_report(multi_stats: Dict[str, Any]) -> str:
     """Generate honest Markdown evaluation report from multi-seed statistics."""
     n_seeds = multi_stats["n_seeds"]
     n_samples = multi_stats["n_samples"]

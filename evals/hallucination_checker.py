@@ -33,7 +33,7 @@ def _load_known_mitre_ids() -> frozenset[str]:
             pass
     # Fallback to standard base set if KB not found
     if not ids:
-        ids = {"T1190", "T1083", "T1110.001", "T1059", "T1595.002", "T1078", "T1003"}
+        ids = {"T1190", "T1083", "T1110.001", "T1059", "T1595.002", "T1078", "T1003", "T1071"}
     return frozenset(ids)
 
 
@@ -59,6 +59,7 @@ def _load_known_runbooks() -> dict[str, list[str]]:
             "OS Command Injection Critical Response Runbook": ["isolate_host", "block_ip", "notify_analyst"],
             "Automated Scanner and Reconnaissance Runbook": ["block_ip", "dismiss_alert", "notify_analyst"],
             "Compromised Account Response Runbook": ["isolate_host", "reset_credentials", "block_ip", "notify_analyst"],
+            "Threat Intelligence Indicator Match Runbook": ["block_ip", "isolate_host", "notify_analyst"],
         }
     return runbooks
 
