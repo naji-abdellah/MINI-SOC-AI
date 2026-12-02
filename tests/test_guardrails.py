@@ -155,13 +155,30 @@ class TestApprovalGate:
         assert fetched.request_id == req.request_id
         assert fetched.alert_id == "roundtrip-01"
 
-    def test_approval_gate_uniqueness_on_pending_alert_id(self):
-        """Re-submitting the same alert_id while still pending returns existing request without duplicating."""
+    def test_policy_runbook_override_falls_back_to_notify_analyst(self):
+        """An action disallowed by runbook containment options falls back to notify_analyst, not first option."""
+        enforcer = PolicyEnforcer()
+        report = _make_report(suggested_action="isolate_host", assessed_severity="HIGH")
+        sanitized = enforcer.sanitize_report(
+            report,
+            rule_severity="HIGH",
+            allowed_containment_actions=["block_ip", "notify_analyst"],
+        )
+        assert sanitized.suggested_action == "notify_analyst"
+        assert "[POLICY OVERRIDE]" in sanitized.reasoning
+
+    def test_approval_gate_uniqueness_on_alert_id_including_decided(self):
+        """Re-submitting the same alert_id while pending OR after approval/rejection does not duplicate."""
         gate = self._gate()
         report = _make_report(alert_id="unique-alert-123")
         req1 = gate.submit(report)
         req2 = gate.submit(report)
         assert req1.request_id == req2.request_id, "Pending approvals for the same alert must be unique"
+
+        gate.approve(req1.request_id, analyst="alice")
+        req3 = gate.submit(report)
+        assert req3.request_id == req1.request_id, "Already-approved alert must not create a new pending request"
+        assert req3.status == "approved"
         gate.close()
 
     def test_approval_gate_missing_request_raises(self):

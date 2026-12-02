@@ -25,14 +25,14 @@ def test_break_it_attack_mix_shift_metrics_collapse():
     # 1. Generate full dataset
     df = generate_synthetic_soc_dataset(n_samples=2500, attack_ratio=0.15, seed=42)
 
-    # 2. Construct Train Set: ONLY benign, sqli, and brute_force (EXCLUDE cmdi)
+    # 2. Construct disjoint Train Set and Held-Out In-Distribution Test Set (strictly separate rows)
     train_mask = df["attack_type"].isin(["benign", "sqli", "brute_force"])
-    train_df = df[train_mask].copy().reset_index(drop=True)
+    known_df = df[train_mask].copy().reset_index(drop=True)
+    split_idx = int(len(known_df) * 0.70)
+    train_df = known_df.iloc[:split_idx].copy().reset_index(drop=True)
+    in_dist_test_df = known_df.iloc[split_idx:].copy().reset_index(drop=True)
 
-    # 3. Construct In-Distribution Test Set (same attack types: sqli & brute force)
-    in_dist_test_df = df[train_mask].tail(400).copy().reset_index(drop=True)
-
-    # 4. Construct Out-of-Distribution Test Set: Benign + ONLY cmdi (Novel attack!)
+    # 3. Construct Out-of-Distribution Test Set: Benign + ONLY cmdi (Novel attack!)
     ood_mask = df["attack_type"].isin(["benign", "cmdi"])
     ood_test_df = df[ood_mask].copy().reset_index(drop=True)
 

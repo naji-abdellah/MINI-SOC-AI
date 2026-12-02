@@ -5,6 +5,7 @@ formats prompt injection-hardened instructions, executes LLM triage, then
 enforces policy, submits to the approval gate, and appends to the audit log.
 """
 
+import ipaddress
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -15,6 +16,31 @@ from llm.client import OllamaClient
 from guardrails.policy import PolicyEnforcer
 from guardrails.approval import ApprovalGate, ApprovalRequest
 from guardrails.audit_log import AuditLog
+
+
+def _validate_ip(raw_ip: Any) -> Optional[str]:
+    """Validate and normalize an IPv4/IPv6 string via ipaddress."""
+    if not raw_ip:
+        return None
+    try:
+        return str(ipaddress.ip_address(str(raw_ip).strip()))
+    except ValueError:
+        return None
+
+
+def _resolve_target_entity(action: str, alert_data: Dict[str, Any]) -> Optional[str]:
+    """Pick the appropriate approval target entity per containment action."""
+    if action == "block_ip":
+        return _validate_ip(alert_data.get("source_ip"))
+    if action == "reset_credentials":
+        user = alert_data.get("target_user")
+        if user and str(user).strip() not in ("", "-", "N/A", "unknown"):
+            return str(user).strip()
+        return None
+    if action == "isolate_host":
+        host = alert_data.get("destination_ip") or alert_data.get("host") or alert_data.get("source_ip")
+        return str(host).strip() if host else None
+    return alert_data.get("source_ip") or alert_data.get("target_user")
 
 
 class TriageCoordinator:
@@ -98,8 +124,8 @@ class TriageCoordinator:
                 allowed_containment_actions=rag_context.allowed_containment_actions,
             )
 
-        # 5. Approval Gate — create pending approval request with target IP/entity
-        target = alert_data.get("source_ip") or alert_data.get("target_user")
+        # 5. Approval Gate — create pending approval request with per-action validated target
+        target = _resolve_target_entity(report.suggested_action, alert_data)
         approval_req = self.approval_gate.submit(report, target_entity=target)
 
         # 6. Audit Log — record triage event then approval submission

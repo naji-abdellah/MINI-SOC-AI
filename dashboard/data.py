@@ -280,12 +280,24 @@ def execute_approval(
         else:
             req = gate.reject(request_id=request_id, analyst=analyst, reason=notes)
 
-    # Simulated SOAR containment response with concrete target parameters:
+    # Simulated SOAR containment response with per-action target validation:
+    import ipaddress
+
     containment_cmd = ""
-    target = getattr(req, "target_entity", None) or "no target"
+    raw_target = getattr(req, "target_entity", None)
+    target = raw_target or "no target"
     if action_type == "approve":
         if req.suggested_action == "block_ip":
-            containment_cmd = f"SIMULATED firewall rule applied: iptables -I INPUT 1 -s {target} -j DROP"
+            valid_ip = None
+            if raw_target:
+                try:
+                    valid_ip = str(ipaddress.ip_address(str(raw_target).strip()))
+                except ValueError:
+                    valid_ip = None
+            if valid_ip:
+                containment_cmd = f"SIMULATED firewall rule applied: iptables -I INPUT 1 -s {valid_ip} -j DROP"
+            else:
+                containment_cmd = f"SIMULATED firewall rule skipped: invalid or missing IP target ({target})"
         elif req.suggested_action == "isolate_host":
             containment_cmd = f"SIMULATED network isolation applied: networkctl down interface eth0 (target host: {target})"
         elif req.suggested_action == "reset_credentials":

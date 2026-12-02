@@ -104,3 +104,41 @@ def test_triage_coordinator_end_to_end():
     assert report.assessed_severity == "CRITICAL"
     assert report.suggested_action == "isolate_host"
     assert len(report.investigation_steps) >= 1
+
+
+def test_triage_coordinator_per_action_target_validation():
+    """Verify target_entity is chosen per action and validated with ipaddress for block_ip."""
+    coordinator = TriageCoordinator()
+
+    # Invalid IP for block_ip (SQLi -> block_ip) must NOT leak raw garbage into approval target_entity
+    bad_ip_alert = {
+        "alert_id": "alert-bad-ip-01",
+        "rule_title": "SQL Injection Probe",
+        "mitre_technique_id": "T1190",
+        "severity": "HIGH",
+        "source_ip": "not-an-ip; rm -rf /",
+        "target_user": "alice",
+        "evidence": "GET /?id=1 UNION SELECT 1--",
+    }
+    report = coordinator.triage_alert(bad_ip_alert)
+    assert report.suggested_action == "block_ip"
+    req_rows = coordinator.approval_gate._conn.execute(
+        "SELECT target_entity FROM approvals WHERE alert_id = ?", ["alert-bad-ip-01"]
+    ).fetchall()
+    assert req_rows and req_rows[0][0] is None, "Invalid IP must be stripped for block_ip"
+
+    # Valid IP for block_ip is preserved
+    good_ip_alert = {
+        "alert_id": "alert-good-ip-02",
+        "rule_title": "SQL Injection Probe",
+        "mitre_technique_id": "T1190",
+        "severity": "HIGH",
+        "source_ip": "203.0.113.77",
+        "target_user": "alice",
+        "evidence": "GET /?id=1 UNION SELECT 1--",
+    }
+    coordinator.triage_alert(good_ip_alert)
+    req_rows2 = coordinator.approval_gate._conn.execute(
+        "SELECT target_entity FROM approvals WHERE alert_id = ?", ["alert-good-ip-02"]
+    ).fetchall()
+    assert req_rows2[0][0] == "203.0.113.77"

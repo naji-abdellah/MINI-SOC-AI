@@ -25,13 +25,15 @@ class OllamaClient:
         self,
         base_url: Optional[str] = None,
         model: Optional[str] = None,
-        offline_mode: bool = False,
+        offline_mode: Optional[bool] = None,
         timeout_seconds: float = 30.0,
     ):
         self.base_url = base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self.model = model or os.getenv("LLM_MODEL", "qwen2.5:3b")
-        env_offline = os.getenv("OLLAMA_OFFLINE_MODE", "").lower() in ("true", "1", "yes")
-        self.offline_mode = offline_mode or env_offline
+        if offline_mode is not None:
+            self.offline_mode = offline_mode
+        else:
+            self.offline_mode = os.getenv("OLLAMA_OFFLINE_MODE", "").lower() in ("true", "1", "yes")
         self.timeout = timeout_seconds
         self._available_cache: Optional[bool] = None
 

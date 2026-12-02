@@ -139,3 +139,17 @@ def test_duckdb_store_operations():
     assert failed[0]["failed_attempts"] == 2
 
     store.close()
+
+
+def test_cli_ingest_directory(tmp_path, monkeypatch):
+    """Verify ingestion.cli --input <dir> handles directories like data/samples/ cleanly."""
+    import sys
+    from ingestion.cli import main as cli_main
+
+    db_file = str(tmp_path / "cli_dir.duckdb")
+    monkeypatch.setattr(sys, "argv", ["ingestion.cli", "--input", "data/samples", "--db", db_file])
+    cli_main()
+
+    store = DuckDBStore(db_path=db_file)
+    assert store.count_events() > 0
+    store.close()

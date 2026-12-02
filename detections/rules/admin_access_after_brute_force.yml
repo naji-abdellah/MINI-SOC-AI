@@ -1,6 +1,6 @@
 id: soc-rule-corr-009
 title: Successful Login Following Authentication Failures
-description: Correlates a successful authentication event with prior consecutive failures from the same source IP, indicating a compromised account via password guessing.
+description: Correlates a successful authentication event (SSH or web login) with prior consecutive failures from the same source IP within 1 hour, indicating possible account compromise.
 author: Naji Abdellah
 status: stable
 severity: critical
@@ -19,18 +19,25 @@ detection:
   type: correlation
   custom_sql: |
     SELECT s.source_ip,
-           s.user_name as target_users,
+           coalesce(s.user_name, string_agg(DISTINCT coalesce(f.user_name, '-'), ', ')) as target_users,
            count(f.event_id) as event_count,
            min(f.timestamp) as first_seen,
            max(s.timestamp) as last_seen,
            list(f.event_id) || [s.event_id] as matched_event_ids,
-           'Account ' || coalesce(s.user_name, 'unknown') || ' logged in successfully after ' || count(f.event_id) || ' failed attempts' as sample_evidence
+           'Account ' || coalesce(s.user_name, 'unknown') || ' logged in successfully after ' || count(f.event_id) || ' failed attempts within 1h' as sample_evidence
     FROM events s
     JOIN events f ON s.source_ip = f.source_ip
-    WHERE s.event_category = 'authentication' AND s.event_outcome = 'success'
-      AND f.event_category = 'authentication' AND f.event_outcome = 'failure'
+    WHERE (
+            (s.event_category = 'authentication' AND s.event_outcome = 'success')
+         OR (s.event_category = 'web' AND s.http_status_code = 200 AND (lower(coalesce(s.http_url, '')) LIKE '%login%' OR lower(coalesce(s.http_url, '')) LIKE '%auth%'))
+          )
+      AND (
+            (f.event_category = 'authentication' AND f.event_outcome = 'failure')
+         OR (f.event_category = 'web' AND f.http_status_code IN (401, 403) AND (lower(coalesce(f.http_url, '')) LIKE '%login%' OR lower(coalesce(f.http_url, '')) LIKE '%auth%'))
+          )
       AND f.timestamp < s.timestamp
+      AND f.timestamp >= s.timestamp - INTERVAL '1 hour'
     GROUP BY s.source_ip, s.user_name, s.event_id
     HAVING count(f.event_id) >= 2
 falsepositives:
-  - Legitimate user mistyping password twice before typing it correctly.
+  - Legitimate user mistyping password twice before typing it correctly within an hour.

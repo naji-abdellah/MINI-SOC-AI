@@ -249,3 +249,35 @@ def test_alert_generation_idempotency(test_engine):
     cur2.close()
 
     assert count_run1 == count_run2, "Alert store should be idempotent across runs"
+
+
+def test_correlation_rule_009_time_bound_and_web_logins(test_engine):
+    """Verify soc-rule-corr-009 enforces 1-hour window and detects web login brute force followed by success."""
+    engine, conn = test_engine
+
+    # Case 1: Failures occurred > 1 hour before SSH login success (should NOT fire)
+    conn.execute("""
+        INSERT INTO events VALUES
+        ('ev-old-f1', '2026-11-05 01:00:00+00', 'authentication', 'user_login', 'failure', '10.10.20.1', 40001, '10.0.0.1', 22, NULL, NULL, NULL, NULL, 'admin', 'sshd', 'fail1', []),
+        ('ev-old-f2', '2026-11-05 01:01:00+00', 'authentication', 'user_login', 'failure', '10.10.20.1', 40002, '10.0.0.1', 22, NULL, NULL, NULL, NULL, 'admin', 'sshd', 'fail2', []),
+        ('ev-old-s1', '2026-11-05 03:30:00+00', 'authentication', 'user_login', 'success', '10.10.20.1', 40003, '10.0.0.1', 22, NULL, NULL, NULL, NULL, 'admin', 'sshd', 'ok1', []);
+    """)
+
+    # Case 2: Web login failures (401 on /rest/user/login) followed by 200 success within 10 minutes (SHOULD fire)
+    conn.execute("""
+        INSERT INTO events VALUES
+        ('ev-web-f1', '2026-11-05 04:00:00+00', 'web', 'http_request', 'failure', '10.10.20.2', 50001, '10.0.0.1', 80, 'POST', '/rest/user/login', 401, 'Mozilla/5.0', 'bob', 'juiceshop', 'web_fail1', []),
+        ('ev-web-f2', '2026-11-05 04:01:00+00', 'web', 'http_request', 'failure', '10.10.20.2', 50002, '10.0.0.1', 80, 'POST', '/rest/user/login', 401, 'Mozilla/5.0', 'bob', 'juiceshop', 'web_fail2', []),
+        ('ev-web-s1', '2026-11-05 04:05:00+00', 'web', 'http_request', 'success', '10.10.20.2', 50003, '10.0.0.1', 80, 'POST', '/rest/user/login', 200, 'Mozilla/5.0', 'bob', 'juiceshop', 'web_ok1', []);
+    """)
+
+    alerts = engine.run_all_rules()
+    corr_alerts = [a for a in alerts if a.rule_id == "soc-rule-corr-009"]
+
+    # Old failures (> 1h apart) must NOT fire
+    assert not any(a.source_ip == "10.10.20.1" for a in corr_alerts), "Stale failures (>1h) must not correlate"
+    # Web login failures + success within 1h MUST fire
+    web_corr = [a for a in corr_alerts if a.source_ip == "10.10.20.2"]
+    assert len(web_corr) == 1
+    assert web_corr[0].mitre_technique_id == "T1078"
+    assert web_corr[0].event_count == 2

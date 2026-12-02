@@ -24,9 +24,8 @@ flowchart TD
 
     subgraph Detection_Tier["Detection Layer"]
         DUCK --> SIGMA["Sigma Rule Engine<br/>(MITRE ATT&CK Mapped)"]
-        DUCK --> ML["ML Detector<br/>(Isolation Forest vs XGBoost)"]
+        DUCK -.-> ML["ML Detector (Offline Benchmark)<br/>(Isolation Forest vs XGBoost)"]
         SIGMA --> ALERTS[("Alerts Store")]
-        ML --> ALERTS
     end
 
     subgraph AI_Triage["Local AI Triage (Ollama)"]

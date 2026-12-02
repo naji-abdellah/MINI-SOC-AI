@@ -80,9 +80,11 @@ def test_break_it_url_encoded_traversal_evasion(evasion_db):
 def test_break_it_sqli_comment_and_casing_evasion(evasion_db):
     """Break-It Exercise 2: SQL Injection with inline comments and mixed case.
     
-    Attack payload: id=1'/**/uNiOn/**/sElEcT/**/null,version()--
-    Observation: A naive rule checking for lowercase "union select" with exact space fails.
-    Resolution: Enhanced pattern rules include URL-decoded and comment-resilient detection.
+    Attack payload: id=1'/**/uNiOn/**/sElEcT/**/1,2,3--
+    Notice: Unlike payloads containing version(), NO literal pattern in soc-rule-sqli-001 matches
+    this string without stripping inline '/**/' comments first.
+    Observation: A naive rule checking all sqli_error_or_union.yml patterns without comment stripping fails.
+    Resolution: Enhanced pattern rules include url_decode() + replace(..., '/**/', ' ').
     """
     conn = evasion_db
 
@@ -90,22 +92,30 @@ def test_break_it_sqli_comment_and_casing_evasion(evasion_db):
         INSERT INTO events VALUES (
             'ev-evasion-sqli-1', '2026-11-05 02:10:00+00', 'web', 'http_request', 'success',
             '10.20.30.50', 49153, '10.0.0.1', 80, 'GET',
-            '/vulnerabilities/sqli/?id=1''/**/uNiOn/**/sElEcT/**/null,version()--', 200,
+            '/vulnerabilities/sqli/?id=1''/**/uNiOn/**/sElEcT/**/1,2,3--', 200,
             'curl/8.4.0', NULL, 'dvwa', 'raw_line', []
         );
     """)
 
-    # Naive rule with exact space matching
-    naive_sql = "SELECT * FROM events WHERE lower(http_url) LIKE '%union select%';"
+    # Naive rule checking ALL patterns in sqli_error_or_union.yml without comment stripping
+    naive_sql = """
+        SELECT * FROM events
+        WHERE lower(http_url) LIKE '%union select%'
+           OR lower(http_url) LIKE '%'' or 1=1%'
+           OR lower(http_url) LIKE '%'' or ''1''=''1%'
+           OR lower(http_url) LIKE '%information_schema%'
+           OR lower(http_url) LIKE '%sleep(%'
+           OR lower(http_url) LIKE '%version()%';
+    """
     naive_matches = conn.execute(naive_sql).fetchall()
-    assert len(naive_matches) == 0, "Naive rule should fail to match /**/ inline comments!"
+    assert len(naive_matches) == 0, "Naive rule must fail to match /**/ inline comments across all patterns!"
 
-    # 2. Run our DetectionEngine with soc-rule-sqli-001
+    # 2. Run our DetectionEngine with soc-rule-sqli-001 (uses /**/ normalization)
     engine = DetectionEngine(db_conn=conn)
     engine.load_rules_from_dir("detections/rules")
     alerts = engine.run_all_rules()
 
     sqli_alerts = [a for a in alerts if a.rule_id == "soc-rule-sqli-001"]
-    assert len(sqli_alerts) == 1, "Hardened rule engine should catch inline comments and mixed casing!"
+    assert len(sqli_alerts) == 1, "Hardened rule engine should catch payload strictly via /**/ normalization!"
     assert sqli_alerts[0].source_ip == "10.20.30.50"
     assert sqli_alerts[0].mitre_technique_id == "T1190"

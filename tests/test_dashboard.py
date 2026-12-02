@@ -61,15 +61,16 @@ def test_db(tmp_path: Path):
             analyst_notes VARCHAR,
             status VARCHAR NOT NULL,
             analyst VARCHAR,
-            timestamp TIMESTAMPTZ NOT NULL
+            timestamp TIMESTAMPTZ NOT NULL,
+            target_entity VARCHAR
         )
         """
     )
     con.execute(
         """
         INSERT INTO approvals VALUES
-        ('r1', 'a1', 'block_ip', '', 'pending', '', ?),
-        ('r2', 'a2', 'block_ip', 'Confirmed attacker IP', 'approved', 'analyst_bob', ?)
+        ('r1', 'a1', 'block_ip', '', 'pending', '', ?, '198.51.100.25'),
+        ('r2', 'a2', 'block_ip', 'Confirmed attacker IP', 'approved', 'analyst_bob', ?, '203.0.113.10')
         """,
         [now, now],
     )
@@ -181,6 +182,7 @@ def test_execute_approval(test_db, tmp_path):
 
     assert res["status"] == "approved"
     assert "iptables" in res["containment_cmd"]
+    assert "198.51.100.25" in res["containment_cmd"]
     assert len(res["audit_hash"]) == 64
 
     # Verify DuckDB updated
@@ -190,6 +192,41 @@ def test_execute_approval(test_db, tmp_path):
     hist = approval_history(test_db)
     req_ids = [h for h in hist["request_id"]]
     assert "r1" in req_ids
+
+
+def test_execute_approval_skips_invalid_ip(tmp_path):
+    """Invalid target_entity for block_ip must not be interpolated into iptables command."""
+    from dashboard.data import execute_approval
+    from guardrails.approval import ApprovalGate
+    from llm.schemas import TriageReport
+
+    db_file = str(tmp_path / "bad_ip.duckdb")
+    log_file = str(tmp_path / "bad_ip_audit.jsonl")
+    report = TriageReport(
+        alert_id="alert-bad-ip",
+        incident_summary="Test",
+        mitre_technique_id="T1190",
+        mitre_technique_name="Exploit Public-Facing Application",
+        confidence_score=0.9,
+        assessed_severity="HIGH",
+        suggested_action="block_ip",
+        investigation_steps=["Check logs"],
+        reasoning="Test",
+        retrieved_runbook="SQL Injection Incident Response Runbook",
+    )
+    with ApprovalGate(db_path=db_file) as gate:
+        req = gate.submit(report, target_entity="not-a-valid-ip; rm -rf /")
+
+    res_bad = execute_approval(
+        request_id=req.request_id,
+        action_type="approve",
+        analyst="analyst_alice",
+        notes="Testing invalid IP safety",
+        db_path=db_file,
+        audit_log_path=log_file,
+    )
+    assert "skipped" in res_bad["containment_cmd"].lower()
+    assert "iptables" not in res_bad["containment_cmd"]
 
 
 def test_audit_log_table(tmp_path):

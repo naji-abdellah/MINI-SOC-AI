@@ -94,3 +94,14 @@ def test_score_rules_on_dataset():
     assert len(preds) == 100
     assert set(np.unique(preds)).issubset({0, 1})
     assert latency >= 0.0
+
+
+def test_run_multi_seed_experiment():
+    """Verify multi-seed stability runner returns mean and std tuples for all models."""
+    from ml.evaluate import run_multi_seed_experiment
+    stats = run_multi_seed_experiment(n_samples=300, seeds=[42, 43])
+    assert stats["n_seeds"] == 2
+    for key in ("rules", "if", "xgb_temporal", "xgb_random"):
+        mean_f1, std_f1 = stats[key]["F1"]
+        assert 0.0 <= mean_f1 <= 1.0
+        assert std_f1 >= 0.0

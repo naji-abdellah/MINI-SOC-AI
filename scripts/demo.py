@@ -153,8 +153,8 @@ def run_pipeline(
     print(f"  - Threat Intel Matches Flagged: {summary['threat_intel_matches']}")
     print(f"  - Detection Rules Evaluated:    {summary['rules_evaluated']}")
     print(f"  - Security Alerts Generated:    {summary['alerts_generated']}")
-    print(f"  - Triaged & Quarantined:        {summary['alerts_triaged']}")
-    print(f"  - Audit Chain Verification:     {'100% VALID' if chain_valid else 'CORRUPTED'}")
+    print(f"  - Alerts Triaged:               {summary['alerts_triaged']}")
+    print(f"  - Audit Chain Verification:     {'VALID' if chain_valid else 'CORRUPTED'}")
     print("=" * 65)
     print("[*] Open the Web Dashboard with: streamlit run dashboard/app.py\n")
 

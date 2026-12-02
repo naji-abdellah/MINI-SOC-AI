@@ -1,60 +1,54 @@
-# MiniSOC-AI — Machine Learning Detection Evaluation Report
+# MiniSOC-AI — Machine Learning Detection Evaluation Report (Offline Benchmark)
 
-## 1. Overview & Tri-Paradigm Detection Comparison
-
-This report compares **Deterministic Sigma Rules**, **Unsupervised Anomaly Detection (Isolation Forest)**, and **Supervised Classification (XGBoost)** on time-ordered security logs under realistic SOC class imbalance (~8% attack ratio) with benign developer activity noise.
-
-| Metric | Deterministic Rules (Sigma) | Isolation Forest (Unsupervised) | XGBoost (Supervised Temporal) | Paradigm Analysis |
-| :--- | :--- | :--- | :--- | :--- |
-| **Precision** | **1.000** | **0.420** | **0.884** | Rules & XGBoost minimize false alarms |
-| **Recall** | **0.905** | **0.517** | **0.983** | XGBoost captures evasions missed by static signatures |
-| **F1 Score** | **0.950** | **0.463** | **0.931** | XGBoost achieves best balance on novel variations |
-| **False Positive Rate (FPR)** | **0.000** | **0.060** | **0.011** | High-precision filters prevent analyst alert fatigue |
-| **ROC-AUC** | N/A (Binary Rule) | **0.886** | **0.997** | Supervised model provides clear decision boundary |
-| **PR-AUC** | N/A (Binary Rule) | **0.507** | **0.979** | High PR-AUC despite strong class imbalance |
-| **Scoring Latency** | **358.3 µs/event** | **11.9 µs/event** | **1.9 µs/event** | All three suitable for high-throughput pipeline scoring |
+> **Scope Note:** The ML detectors evaluated here are an **offline benchmark** executed against synthetic logs (`ml/dataset.py`). They are **not** wired into `DetectionEngine.run_all_rules()`. Live pipeline alerts come from deterministic YAML rules only.
 
 ---
 
-## 2. Break-It Exercise: Data Leakage Demonstration (Random vs. Temporal Split)
+## 1. Multi-Seed Comparison (20 Seeds × 3000 Synthetic Events, Mean ± Std)
 
-A critical vulnerability in cybersecurity ML benchmarks is evaluating time-series log models using random train/test splits.
-
-| Split Strategy | Precision | Recall | F1 Score | Finding |
-| :--- | :--- | :--- | :--- | :--- |
-| **Random Split (Leaked)** | 0.954 | 0.992 | **0.973** | Overly optimistic / inflated due to cross-split temporal leakage |
-| **Temporal Split (Honest)** | 0.884 | 0.983 | **0.931** | Realistic operational generalization on unseen future time window |
-
-**Why random splits artificially inflate metrics:**
-When log events are randomly partitioned into train and test sets, events from the same IP burst or attack campaign are distributed across both splits. Rolling window features (such as `ip_req_count_window` and `ip_error_rate_window`) leak information from test events into training contexts. Temporal splitting enforces a strict chronological boundary (train on past, evaluate on future), accurately testing how the model generalizes to future unseen traffic.
-
----
-
-## 3. XGBoost Feature Importance Breakdown
-
-Signals driving supervised attack classification:
-- `is_error                ` ███████████ (37.8%)
-- `suspicious_token_count  ` ██████ (20.0%)
-- `is_scanner_ua           ` ██ (9.6%)
-- `url_len                 ` ██ (9.5%)
-- `status_code             ` ██ (7.4%)
-- `url_entropy             ` █ (6.6%)
-- `is_post                 ` █ (5.5%)
-- `ip_error_rate_window    ` █ (3.5%)
-- `ip_req_count_window     `  (0.0%)
-- `ip_error_count_window   `  (0.0%)
+| Metric | Deterministic Rules (Sigma) | Isolation Forest (Unsupervised) | XGBoost (Supervised Temporal) |
+| :--- | :---: | :---: | :---: |
+| **Precision** | **0.999 ± 0.003** | 0.560 ± 0.072 | **0.913 ± 0.054** |
+| **Recall** | 0.818 ± 0.055 | 0.533 ± 0.067 | **0.975 ± 0.023** |
+| **F1 Score** | **0.899 ± 0.033** | 0.544 ± 0.061 | **0.942 ± 0.032** |
+| **False Positive Rate (FPR)** | **0.000 ± 0.000** | 0.037 ± 0.007 | 0.008 ± 0.005 |
+| **ROC-AUC** | N/A | 0.909 ± 0.017 | 0.998 ± 0.002 |
+| **PR-AUC** | N/A | 0.604 ± 0.066 | 0.988 ± 0.007 |
+| **Scoring Latency (µs/event)** | 312.9 ± 60.1 | 16.1 ± 2.6 | 2.3 ± 0.5 |
 
 ---
 
-## 4. Key Security Engineering Insights
+## 2. Temporal Split vs. Random Split Stability Analysis (20 Seeds)
 
-1. **Why Isolation Forest has a High False Alarm Rate in SOCs:**
-   - Unsupervised models flag *rarity*, not *malice*. Legitimate but infrequent actions (unusual search queries, typo 404s, admin setups) trigger alerts, causing **analyst alert fatigue**.
+| Split Strategy | Precision | Recall | F1 Score | FPR |
+| :--- | :---: | :---: | :---: | :---: |
+| **Temporal Split (70% past -> 30% future)** | 0.913 ± 0.054 | 0.975 ± 0.023 | **0.942 ± 0.032** | 0.008 ± 0.005 |
+| **Random Split (70% / 30% shuffled)** | 0.898 ± 0.062 | 0.977 ± 0.019 | **0.935 ± 0.035** | 0.010 ± 0.006 |
 
-2. **Why Supervised Models Excel at Precision but Have Blindspots:**
-   - XGBoost learns boundaries of known attack patterns with high precision, but cannot detect zero-day techniques absent from training labels.
+Across 20 seeds, Random Split F1 (0.935 ± 0.035) and Temporal Split F1 (0.942 ± 0.032) differ by -0.007, within 1 standard deviation. Because `LogFeatureExtractor` recomputes rolling windows independently inside each split and attacks rotate source IPs, random splitting does not show systematic inflation on this generator.
 
-3. **Hybrid Defense Architecture for MiniSOC-AI:**
-   - Deterministic Sigma rules catch high-confidence known signatures immediately.
-   - Supervised XGBoost scores complex multi-dimensional patterns.
-   - Isolation Forest serves as an audit tripwire for statistical anomalies.
+---
+
+## 3. Mean XGBoost Feature Importances (20 Seeds)
+
+Burst-attack clusters in `ml/dataset.py` activate the sliding-window aggregations alongside HTTP status and lexical features:
+
+- `is_error                ` ████████ (29.2%)
+- `suspicious_token_count  ` ███ (12.9%)
+- `ip_error_rate_window    ` ███ (12.2%)
+- `ip_error_count_window   ` ███ (11.0%)
+- `is_scanner_ua           ` ██ (8.4%)
+- `url_len                 ` ██ (7.4%)
+- `is_post                 ` █ (6.0%)
+- `status_code             ` █ (5.3%)
+- `url_entropy             ` █ (5.3%)
+- `ip_req_count_window     `  (2.3%)
+
+---
+
+## 4. Methodology Notes & Limitations
+
+- **Fully synthetic training and test data:** Events come from `ml/dataset.py`, where attack payloads and feature tokens overlap. Results demonstrate pipeline separability inside the simulator, not real-world HTTP performance (such as CSIC 2010 or production web logs).
+- **Offline benchmark only:** Neither Isolation Forest nor XGBoost runs during `DetectionEngine.run_all_rules()` or `scripts/demo.py`.
+- **Single-feature blindspots on novel attacks:** `tests/test_ml_break_it.py` verifies on a held-out split that excluding Command Injection from training causes supervised recall to collapse (>20% drop) when `cmdi` appears at test time.
+- **Active learning is a threshold demo:** `ml/active_learning.py` adjusts only the scalar probability cutoff from analyst feedback ratios and does not retrain XGBoost weights or update Sigma rules.

@@ -245,7 +245,7 @@ st.sidebar.markdown(
         <div style="width:32px; height:32px; border-radius:50%; background:linear-gradient(135deg, #1e1b4b, #4338ca); display:flex; align-items:center; justify-content:center; color:white; font-size:12px; font-weight:600; border:1px solid #3730a3;">NA</div>
         <div style="flex:1; min-width:0;">
             <div style="font-size:13px; font-weight:500; color:#e4e4e7; line-height:1.2;">Naji Abdellah</div>
-            <div style="font-size:11px; color:#71717a;">Lead SOC Analyst</div>
+            <div style="font-size:11px; color:#71717a;">SOC Analyst (Demo)</div>
         </div>
     </div>
     """,
@@ -682,8 +682,8 @@ elif page == "Analyst Feedback Loop":
             <span style="color:#a1a1aa; font-family:monospace;">ml</span> <span style="color:#3f3f46;">/</span>
             <span style="color:#f4f4f5; font-family:monospace; font-weight:500;">active_learning.py</span>
         </div>
-        <h2 style="color:#f4f4f5; font-size:22px; font-weight:600; margin-bottom:8px;">Model Recalibration & Ground Truth Labeling</h2>
-        <p style="color:#71717a; font-size:13px; margin-bottom:24px;">Flag false positives to retrain the ML anomaly detectors and recalibrate decision thresholds to eliminate recurring alert fatigue.</p>
+        <h2 style="color:#f4f4f5; font-size:22px; font-weight:600; margin-bottom:8px;">Active Learning Threshold Calibration (Demo)</h2>
+        <p style="color:#71717a; font-size:13px; margin-bottom:24px;">Submit analyst feedback to adjust the scalar XGBoost decision threshold on synthetic validation data (demo only; does not retrain model weights or rewrite Sigma rules).</p>
         """,
         unsafe_allow_html=True,
     )

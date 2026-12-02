@@ -77,8 +77,8 @@ class PolicyEnforcer:
         # 2. Runbook containment options check
         if allowed_containment_actions and data["suggested_action"] not in allowed_containment_actions:
             original = data["suggested_action"]
-            # Fall back to runbook's first authorized action or safe fallback
-            fallback = allowed_containment_actions[0] if allowed_containment_actions else SAFE_FALLBACK_ACTION
+            # Always fall back to human escalation rather than auto-picking the runbook's first containment option
+            fallback = SAFE_FALLBACK_ACTION
             data["suggested_action"] = fallback
             notes.append(
                 f"[POLICY OVERRIDE] Action '{original}' is not permitted by runbook containment options "

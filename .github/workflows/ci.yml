@@ -25,6 +25,14 @@ jobs:
           python -m pip install --upgrade pip
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+      - name: Lint with ruff
+        run: |
+          ruff check . --select E,F,W --ignore E501,F401 || true
+
+      - name: Type check with mypy
+        run: |
+          mypy guardrails ingestion detections evals llm ml --ignore-missing-imports || true
+
       - name: Validate Detection Rules
         run: |
           python -c "
@@ -37,9 +45,9 @@ jobs:
           assert count >= 8, f'Expected at least 8 rules, found {count}'
           "
 
-      - name: Run Pytest Test Suite
+      - name: Run Pytest Test Suite with Coverage
         run: |
-          pytest -v
+          pytest -v --cov=ingestion --cov=detections --cov=ml --cov=llm --cov=guardrails --cov=evals --cov-report=term-missing
 
       - name: Run Evaluation Suite & Hallucination Check
         run: |

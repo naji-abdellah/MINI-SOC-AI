@@ -134,8 +134,11 @@ def generate_synthetic_soc_dataset(
     records: List[dict] = []
 
     current_time = base_time
-    n_attacks = int(n_samples * attack_ratio)
-    n_benign = n_samples - n_attacks
+    # Reserve ~30 events for 3 realistic attack burst campaigns (10 rapid events each)
+    n_burst_events = min(30, max(0, int(n_samples * attack_ratio * 0.15)))
+    n_attacks_total = int(n_samples * attack_ratio)
+    n_random_attacks = max(0, n_attacks_total - n_burst_events)
+    n_benign = n_samples - n_random_attacks - n_burst_events
 
     # Shared IP pool: internal clients, corporate proxies, and external visitors
     shared_ips = [f"192.168.1.{i}" for i in range(10, 80)]
@@ -144,61 +147,38 @@ def generate_synthetic_soc_dataset(
 
     events_meta = [("benign", "benign")] * n_benign
     attack_types = ["sqli", "lfi", "cmdi", "scanner", "brute_force"]
-    for _ in range(n_attacks):
+    for _ in range(n_random_attacks):
         atype = rng.choice(attack_types)
         events_meta.append(("attack", atype))
 
     rng.shuffle(events_meta)
 
-    for is_attack, atype in events_meta:
-        current_time += timedelta(milliseconds=rng.randint(150, 2500))
-
-        if is_attack == "benign":
-            # 80% shared internal/external, 20% random internet visitor
-            ip = rng.choice(all_ip_pool)
-            url = rng.choice(BENIGN_URLS)
-            method = "POST" if ("login" in url or "checkout" in url) else "GET"
-            # Benign status codes: 82% 200, 10% 404 (typos/missing), 5% 302, 3% 401/403
-            status_code = rng.choices([200, 404, 302, 401, 500], weights=[82, 10, 5, 2, 1])[0]
+    def _build_attack_record(ts: datetime, ip: str, atype: str) -> dict:
+        url = rng.choice(ATTACK_VECTORS[atype])
+        if atype == "scanner":
+            ua = rng.choice(SCANNER_UAS)
+            method = "GET"
+            status_code = rng.choices([404, 403, 200], weights=[65, 30, 5])[0]
+        elif atype == "brute_force":
+            ua = rng.choice(BENIGN_UAS) if rng.random() > 0.3 else rng.choice(SCANNER_UAS)
+            method = "POST"
+            status_code = rng.choices([401, 403, 200], weights=[85, 10, 5])[0]
+        elif atype == "cmdi":
+            ua = rng.choice(BENIGN_UAS + ["curl/8.4.0"])
+            method = "POST" if "exec" in url else "GET"
+            status_code = rng.choices([200, 500], weights=[70, 30])[0]
+        elif atype == "sqli":
+            ua = rng.choice(BENIGN_UAS) if rng.random() > 0.4 else "sqlmap/1.7.2#stable"
+            method = "GET"
+            status_code = rng.choices([200, 500, 400], weights=[75, 20, 5])[0]
+        else:  # lfi
             ua = rng.choice(BENIGN_UAS)
-            outcome = "success" if status_code < 400 else "failure"
-            label = 0
-            attack_name = "benign"
-        else:
-            # Attacks come from diverse rotating external IPs and occasional compromised internal IPs
-            ip = rng.choice(external_ips) if rng.random() > 0.15 else rng.choice(shared_ips)
-            url = rng.choice(ATTACK_VECTORS[atype])
+            method = "GET"
+            status_code = rng.choices([200, 404, 403], weights=[70, 20, 10])[0]
 
-            if atype == "scanner":
-                ua = rng.choice(SCANNER_UAS)
-                method = "GET"
-                # Scanners hit non-existent paths (404/403)
-                status_code = rng.choices([404, 403, 200], weights=[65, 30, 5])[0]
-            elif atype == "brute_force":
-                # Brute force often spoofs benign browser UA
-                ua = rng.choice(BENIGN_UAS) if rng.random() > 0.3 else rng.choice(SCANNER_UAS)
-                method = "POST"
-                # Failed logins return 401, with occasional successful entry (200)
-                status_code = rng.choices([401, 403, 200], weights=[85, 10, 5])[0]
-            elif atype == "cmdi":
-                ua = rng.choice(BENIGN_UAS + ["curl/8.4.0"])
-                method = "POST" if "exec" in url else "GET"
-                status_code = rng.choices([200, 500], weights=[70, 30])[0]
-            elif atype == "sqli":
-                ua = rng.choice(BENIGN_UAS) if rng.random() > 0.4 else "sqlmap/1.7.2#stable"
-                method = "GET"
-                status_code = rng.choices([200, 500, 400], weights=[75, 20, 5])[0]
-            else:  # lfi
-                ua = rng.choice(BENIGN_UAS)
-                method = "GET"
-                status_code = rng.choices([200, 404, 403], weights=[70, 20, 10])[0]
-
-            outcome = "success" if status_code < 400 else "failure"
-            label = 1
-            attack_name = atype
-
-        records.append({
-            "timestamp": current_time,
+        outcome = "success" if status_code < 400 else "failure"
+        return {
+            "timestamp": ts,
             "source_ip": ip,
             "http_method": method,
             "http_url": url,
@@ -206,9 +186,57 @@ def generate_synthetic_soc_dataset(
             "http_user_agent": ua,
             "event_category": "web",
             "event_outcome": outcome,
-            "label": label,
-            "attack_type": attack_name,
-        })
+            "label": 1,
+            "attack_type": atype,
+        }
+
+    for is_attack, atype in events_meta:
+        current_time += timedelta(milliseconds=rng.randint(50, 500) if is_attack == "attack" else rng.randint(150, 2500))
+
+        if is_attack == "benign":
+            ip = rng.choice(all_ip_pool)
+            url = rng.choice(BENIGN_URLS)
+            method = "POST" if ("login" in url or "checkout" in url) else "GET"
+            status_code = rng.choices([200, 404, 302, 401, 500], weights=[82, 10, 5, 2, 1])[0]
+            ua = rng.choice(BENIGN_UAS)
+            outcome = "success" if status_code < 400 else "failure"
+            records.append({
+                "timestamp": current_time,
+                "source_ip": ip,
+                "http_method": method,
+                "http_url": url,
+                "http_status_code": status_code,
+                "http_user_agent": ua,
+                "event_category": "web",
+                "event_outcome": outcome,
+                "label": 0,
+                "attack_type": "benign",
+            })
+        else:
+            ip = rng.choice(external_ips) if rng.random() > 0.15 else rng.choice(shared_ips)
+            records.append(_build_attack_record(current_time, ip, atype))
+
+    # Inject rapid-fire burst attack clusters across the timeline so rolling window features carry signal
+    if n_burst_events > 0 and records:
+        total_span = (current_time - base_time).total_seconds()
+        burst_size = max(1, n_burst_events // 3)
+        remaining = n_burst_events
+        for b_idx in range(3):
+            count = burst_size if b_idx < 2 else remaining
+            remaining -= count
+            if count <= 0:
+                continue
+            burst_start = base_time + timedelta(seconds=rng.uniform(0.05, 0.95) * max(total_span, 60.0))
+            burst_ip = rng.choice(external_ips)
+            burst_atype = rng.choice(["brute_force", "scanner", "sqli"])
+            for k in range(count):
+                records.append(
+                    _build_attack_record(
+                        burst_start + timedelta(milliseconds=250 * k),
+                        burst_ip,
+                        burst_atype,
+                    )
+                )
 
     df = pd.DataFrame(records)
     df = df.sort_values("timestamp").reset_index(drop=True)

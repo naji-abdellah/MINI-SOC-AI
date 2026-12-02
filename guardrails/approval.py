@@ -72,9 +72,9 @@ class ApprovalGate:
         report: TriageReport,
         target_entity: Optional[str] = None,
     ) -> ApprovalRequest:
-        """Create a pending approval request for *report*, enforcing uniqueness on alert_id."""
+        """Create a pending approval request for *report*, preventing duplicates for any existing alert_id."""
         existing = self._conn.execute(
-            "SELECT request_id FROM approvals WHERE alert_id = ? AND status = 'pending'",
+            "SELECT request_id FROM approvals WHERE alert_id = ?",
             [report.alert_id],
         ).fetchall()
         if existing:

@@ -27,11 +27,25 @@ def main():
     if args.input:
         input_path = Path(args.input)
         if not input_path.exists():
-            print(f"[!] Error: File not found: {args.input}", file=sys.stderr)
+            print(f"[!] Error: Path not found: {args.input}", file=sys.stderr)
             sys.exit(1)
 
-        print(f"[*] Ingesting: {input_path} (source: {args.source}) -> {args.db}")
-        events = list(parse_file(str(input_path), log_source=args.source))
+        if input_path.is_dir():
+            target_files = sorted(
+                p for p in input_path.iterdir()
+                if p.is_file() and not p.name.startswith(".")
+            )
+            if not target_files:
+                print(f"[!] Warning: No log files found in directory: {input_path}")
+            events = []
+            for fpath in target_files:
+                file_source = fpath.stem if args.source == "generic" else args.source
+                print(f"[*] Ingesting: {fpath} (source: {file_source}) -> {args.db}")
+                events.extend(parse_file(str(fpath), log_source=file_source))
+        else:
+            print(f"[*] Ingesting: {input_path} (source: {args.source}) -> {args.db}")
+            events = list(parse_file(str(input_path), log_source=args.source))
+
         inserted = store.insert_events(events)
         print(f"[+] Successfully parsed and stored {inserted} events.")
 

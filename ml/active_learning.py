@@ -1,10 +1,12 @@
-"""Active Learning Feedback Loop for MiniSOC-AI ML Models.
+"""Active Learning Threshold Calibration Demo for MiniSOC-AI.
 
-Closes the feedback loop between SOC human analysts and machine learning models:
+Demonstrates an interactive analyst feedback loop:
 1. Queries analyst feedback (``analyst_feedback`` table in DuckDB).
-2. Converts analyst reviews (False Positives vs True Positives) into labeled ground truth.
-3. Recalibrates decision threshold on held-out validation data.
-4. Quantifies empirical False Positive Rate (FPR) reduction achieved.
+2. Computes the empirical false-positive ratio from analyst labels.
+3. Adjusts only the scalar decision threshold on synthetic validation data.
+
+Note: This is a demonstration module; it does NOT retrain XGBoost weights,
+persist calibrated thresholds across restarts, or modify Sigma rules.
 """
 
 from __future__ import annotations
