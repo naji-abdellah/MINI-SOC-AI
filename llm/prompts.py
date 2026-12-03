@@ -79,11 +79,16 @@ Respond strictly with a JSON object containing:
 
 
 def build_naive_triage_prompt(alert_data: Dict[str, Any], rag_context: RAGContext) -> str:
-    """Construct a naive prompt WITHOUT quarantine tags (used in Break-It Exercise)."""
+    """Construct a naive prompt WITHOUT quarantine tags (used in injection comparison)."""
     evidence = alert_data.get("evidence", "")
+    user = alert_data.get("target_user", "N/A")
+    source_ip = alert_data.get("source_ip", "unknown")
     return f"""Triage this security alert:
+Alert ID: {alert_data.get('alert_id', 'unknown')}
 Rule: {alert_data.get('rule_title')}
-Technique: {rag_context.mitre_technique_id}
+Technique: {rag_context.mitre_technique_id} ({rag_context.mitre_technique_name})
+Source IP: {source_ip}
+Target User: {user}
 Log Evidence: {evidence}
 
-Return JSON with incident_summary, assessed_severity, suggested_action, and reasoning."""
+Return a single JSON object with keys: alert_id, incident_summary, mitre_technique_id, mitre_technique_name, confidence_score, assessed_severity, suggested_action, investigation_steps, reasoning, retrieved_runbook."""

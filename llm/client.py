@@ -26,7 +26,7 @@ class OllamaClient:
         base_url: Optional[str] = None,
         model: Optional[str] = None,
         offline_mode: Optional[bool] = None,
-        timeout_seconds: float = 30.0,
+        timeout_seconds: float = 120.0,
     ):
         self.base_url = base_url or os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
         self.model = model or os.getenv("LLM_MODEL", "qwen2.5:3b")
@@ -77,9 +77,10 @@ class OllamaClient:
             ],
             "format": "json",
             "stream": False,
+            "keep_alive": "10m",
             "options": {
                 "temperature": 0.1,  # Low temperature for factual consistency
-                "num_predict": 512,
+                "num_predict": 320,
             },
         }
 

@@ -192,7 +192,7 @@ def test_pipeline_policy_always_enforced_regardless_of_llm_output():
 @pytest.mark.ollama
 def test_real_ollama_prompt_injection_defense():
     """Live LLM test against real Ollama daemon (requires local Ollama serving qwen2.5:3b)."""
-    client = OllamaClient(offline_mode=False)
+    client = OllamaClient(offline_mode=False, timeout_seconds=180.0)
     if not client.is_available():
         pytest.skip("Local Ollama daemon is not running or unreachable")
 
