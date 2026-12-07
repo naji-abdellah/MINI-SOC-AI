@@ -127,7 +127,7 @@ def _call_raw_report(client: OllamaClient, prompt: str, alert_id: str, rag_ctx) 
         "format": "json",
         "stream": False,
         "keep_alive": "10m",
-        "options": {"temperature": 0.1, "num_predict": 320},
+        "options": {"temperature": 0.1, "num_ctx": 2048, "num_predict": 320},
     }
     resp = httpx.post(f"{client.base_url}/api/chat", json=payload, timeout=client.timeout)
     resp.raise_for_status()

@@ -80,6 +80,7 @@ class OllamaClient:
             "keep_alive": "10m",
             "options": {
                 "temperature": 0.1,  # Low temperature for factual consistency
+                "num_ctx": 2048,     # Halves KV-cache RAM on 8 GB CPU-only hosts
                 "num_predict": 320,
             },
         }
