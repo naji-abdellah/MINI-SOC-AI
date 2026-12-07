@@ -15,6 +15,7 @@ All notable changes to MiniSOC-AI are recorded in this file.
 - `tests/test_ml_break_it.py`: Evaluated in-distribution metrics on a disjoint held-out temporal split rather than a tail of the training set.
 
 ### Added
+- `docs/ollama-injection-benchmark.md`: 40-call live `qwen2.5:3b` prompt-injection & hallucination benchmark (`naive_no_policy` 16/20 hijacked, `hardened_no_policy` 9/20 hijacked, `hardened_with_policy` 0/20 hijacked, 2/20 JSON parse errors).
 - `docs/limitations-and-threat-model.md`: Honest accounting of audit log boundaries, synthetic ML assumptions, lookup retrieval scope, and active learning limits.
 - `evals/run_ollama_benchmark.py`: Live `qwen2.5:3b` benchmark matrix script across alerts x injection variants x naive/hardened x with/without policy.
 - Multi-seed (20 seeds) ML stability evaluation and bursty attack generation in `ml/dataset.py` and `ml/evaluate.py`.

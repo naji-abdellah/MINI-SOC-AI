@@ -436,5 +436,6 @@ Four extensions implemented:
 | Metric | Value |
 |--------|-------|
 | 20-Seed ML Benchmark | Rules F1 `0.899 ± 0.033` \| XGBoost (Temporal) F1 `0.942 ± 0.032` \| Isolation Forest F1 `0.556 ± 0.050` |
+| Live `qwen2.5:3b` Injection Benchmark | `naive_no_policy` 16/20 (80%) \| `hardened_no_policy` 9/20 (45%) \| `hardened_with_policy` 0/20 (0%) \| JSON parse errors: 2/20 |
 | Deterministic Evals | 12 / 12 fixture checks passing (`evals/run_evals.py`) |
 | Limitations Document | [`docs/limitations-and-threat-model.md`](docs/limitations-and-threat-model.md) |

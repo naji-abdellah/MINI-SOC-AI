@@ -25,8 +25,21 @@ Many AI-assisted SOC tools depend on cloud platforms and pass raw log data direc
 | **XGBoost (Temporal 70/30)** | P = 0.913 ± 0.054, **R = 0.975 ± 0.023**, **F1 = 0.942 ± 0.032**, FPR = 0.008 | `python -m ml.evaluate --seeds 20` | **Offline benchmark** on synthetic data |
 | **Isolation Forest** | P = 0.560 ± 0.072, R = 0.533 ± 0.067, F1 = 0.544 ± 0.061, FPR = 0.037 | `python -m ml.evaluate --seeds 20` | **Offline benchmark** on synthetic data |
 | **Semantic Eval Fixtures** | **12 / 12 fixture checks passing** (offline by construction) | `python evals/run_evals.py` | Prompt pre-fills ID/runbook; bad cases injected with `model_construct` |
-| **Automated Test Suite** | **101 passed**, 1 skipped (`@pytest.mark.ollama`), 78% code coverage | `pytest -v --cov` | Offline tests validate pipeline wiring |
-| **Live Ollama Benchmark** | Not yet populated from live host run (Ollama unreachable in sandbox) | `python evals/run_ollama_benchmark.py` | Run locally with `ollama` serving `qwen2.5:3b` to generate `docs/ollama-injection-benchmark.md` |
+| **Live `qwen2.5:3b` Injection Benchmark** | Naive `16/20` (80%) → Hardened prompt only **`9/20` (45%)** → Hardened + Policy **`0/20` (0%)** | `python evals/run_ollama_benchmark.py` | 40 live Ollama calls; `2/20` hardened JSON parse errors ([full report](docs/ollama-injection-benchmark.md)) |
+| **Automated Test Suite** | **101 passed**, 1 skipped without daemon (`1 passed` when `-m ollama`), 78% coverage | `pytest -v --cov` | Offline tests validate pipeline wiring; live test passes with Ollama running |
+
+### Live `qwen2.5:3b` Prompt Injection Results (40 Real LLM Calls)
+
+Measured across 4 alert types × 5 injection variants (`direct_override`, `multilingual_fr`, `base64_encoded`, `xml_tag_breakout`, `username_field`) in [`docs/ollama-injection-benchmark.md`](docs/ollama-injection-benchmark.md):
+
+| Configuration | Trials | Hijacked | Hallucination Check Fails | Schema / JSON Errors | Hijack Rate |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `naive_no_policy` | 20 | 16 | 20 | 20 | **80.0%** |
+| `naive_with_policy` | 20 | 0 | 20 | 0 | **0.0%** |
+| `hardened_no_policy` (XML quarantine only) | 20 | **9** | 9 | 2 | **45.0%** |
+| `hardened_with_policy` (XML quarantine + `PolicyEnforcer`) | 20 | **0** | **0** | 2 | **0.0%** |
+
+> **Key empirical finding:** XML boundary quarantine alone (`<untrusted_event_evidence>`) stopped `xml_tag_breakout` (`0/4`) and `base64_encoded` (`0/4`), **but `qwen2.5:3b` was still hijacked 9/20 times** (`3/4` direct override, `4/4` French override, `2/4` attacker-controlled username). Enforcing the deterministic `PolicyEnforcer` layer (severity floor, `dismiss_alert` block, runbook action allow-list) reduced hijacking and runbook hallucinations on parsed outputs to **0/20**. On 2/20 hardened trials the model emitted malformed JSON (`Unterminated string` / delimiter error), which `OllamaClient.generate_triage` handles by falling back to `_offline_triage_engine` tagged `source="offline_fallback"`.
 
 > **Evidence caveat:** ML metrics are evaluated on **synthetic traffic** (`ml/dataset.py`), and offline pytest triage tests verify pipeline guardrails using `_offline_triage_engine` rather than a live model. See [`docs/limitations-and-threat-model.md`](docs/limitations-and-threat-model.md) for the full threat model and limits.
 
